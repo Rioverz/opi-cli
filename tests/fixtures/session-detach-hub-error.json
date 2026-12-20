@@ -1,0 +1,34 @@
+{
+  "error": {
+    "action": "acquire_control",
+    "code": -32011,
+    "data": {
+      "action": "acquire_control",
+      "code": "no_controller",
+      "controller": {
+        "client_id": "gdb-user",
+        "connection_id": 0,
+        "kind": "rpc",
+        "role": "controller"
+      },
+      "hold": "explicit",
+      "holder": {
+        "client_id": "gdb-user",
+        "connection_id": 0,
+        "kind": "rpc",
+        "role": "controller"
+      },
+      "origin": "hub",
+      "since_ms": 0,
+      "target_state_uncertain": false
+    },
+    "detail": null,
+    "message": "session sess-<id> is controlled by gdb-user; it was not detached (session already has a controller)",
+    "name": "no_controller",
+    "origin": "hub",
+    "reason": "no_controller",
+    "target_state_uncertain": false
+  },
+  "ok": false,
+  "schema": "opi-cli/1"
+}

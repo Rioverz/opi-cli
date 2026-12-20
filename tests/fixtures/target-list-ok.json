@@ -1,0 +1,9 @@
+{
+  "entry": {
+    "family": "STM32F0 Series",
+    "provenance": "builtin",
+    "target": "STM32F072RB"
+  },
+  "ok": true,
+  "schema": "opi-cli/1"
+}

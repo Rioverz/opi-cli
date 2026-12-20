@@ -1,0 +1,36 @@
+{
+  "ok": true,
+  "result": {
+    "operation_id": 0,
+    "status": {
+      "controller": {
+        "client_id": "<user>",
+        "connection_id": 0,
+        "kind": "rpc",
+        "role": "controller"
+      },
+      "detached_reason": null,
+      "flash_step_ms": 4000,
+      "gdb_address": "127.0.0.1:<port>",
+      "gdb_port_fallback": false,
+      "observers": 0,
+      "probe": {
+        "connection_state": "in_use",
+        "kind": "cmsis_dap",
+        "selector": "scripted-probe",
+        "serial": "SCRIPTED"
+      },
+      "run_state": "halted",
+      "session_id": "sess-<id>",
+      "stop_reason": "reset",
+      "target": {
+        "identity_confidence": "explicit",
+        "probe_rs_target": "STM32F072RB",
+        "provenance": "builtin",
+        "transport": "swd"
+      },
+      "target_epoch": 1
+    }
+  },
+  "schema": "opi-cli/1"
+}

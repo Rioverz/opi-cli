@@ -1,0 +1,19 @@
+{
+  "error": {
+    "action": "fix_setup",
+    "code": -32010,
+    "data": {
+      "action": "fix_setup",
+      "code": "driver",
+      "target_state_uncertain": false
+    },
+    "detail": null,
+    "message": "probe backend or driver failure: permission denied",
+    "name": "transport_loss",
+    "origin": null,
+    "reason": "driver",
+    "target_state_uncertain": false
+  },
+  "ok": false,
+  "schema": "opi-cli/1"
+}

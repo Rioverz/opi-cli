@@ -1,0 +1,148 @@
+# Runs the checks docs/development.md lists, in order,
+# so keep the two lists the same
+# No secret, and the opi-hub URL and rev come from Cargo.toml
+name: ci
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: rust:1.95.0-bookworm
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      CARGO_INCREMENTAL: "0"
+      CARGO_DENY_VERSION: "0.20.2"
+    steps:
+      - name: Packages
+        # github.workspace is the host path in a container job, while the
+        # shell variable GITHUB_WORKSPACE is the path inside the container
+        run: |
+          echo "CARGO_HOME=$GITHUB_WORKSPACE/cache/cargo-home" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/cache/cargo-target" >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/cache/tools/bin" >> "$GITHUB_PATH"
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            gcc gcc-mingw-w64-x86-64 git libudev-dev pkg-config tini
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: opi-cli
+
+      - name: Toolchain parts
+        # Here, so they go to the toolchain rust-toolchain.toml names
+        working-directory: opi-cli
+        run: |
+          rustup component add clippy
+          rustup target add x86_64-pc-windows-gnu
+
+      - name: Pinned opi-hub
+        id: hub
+        # Cargo.toml only, as Cargo.lock also holds the probe-rs fork rev
+        working-directory: opi-cli
+        run: |
+          pins=$(grep -E 'git = "https://[^"]+/opi-hub"' Cargo.toml |
+            sed -E 's/.*git = "([^"]+)".*rev = "([0-9a-f]{40})".*/\1 \2/' | sort -u)
+          if [ "$(printf '%s\n' "$pins" | wc -l)" -ne 1 ] || [ "$(printf '%s\n' "$pins" | wc -w)" -ne 2 ]; then
+            echo "Cargo.toml must pin every opi-hub crate to one URL and rev: $pins" >&2
+            exit 1
+          fi
+          read -r url rev <<< "$pins"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+
+      - name: Cargo sources cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            cache/cargo-home/registry
+            cache/cargo-home/git
+          key: ci-sources-${{ hashFiles('opi-cli/rust-toolchain.toml') }}-${{ hashFiles('opi-cli/Cargo.lock') }}
+          restore-keys: ci-sources-${{ hashFiles('opi-cli/rust-toolchain.toml') }}-
+
+      - name: Cargo build cache
+        # Exact key only so the saved entry holds one build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache/cargo-target
+          key: ci-build-${{ hashFiles('opi-cli/rust-toolchain.toml', 'opi-cli/Cargo.lock', 'opi-cli/.github/workflows/ci.yml') }}
+
+      - name: opi-hub binaries cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache/hub-target
+          key: ci-hub-${{ steps.hub.outputs.rev }}
+
+      - name: Tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache/tools
+          key: ci-cargo-deny-${{ env.CARGO_DENY_VERSION }}-${{ hashFiles('opi-cli/rust-toolchain.toml') }}
+
+      - name: opi-hub binaries
+        # The tests run the hub and worker built from the rev they link
+        env:
+          HUB_URL: ${{ steps.hub.outputs.url }}
+          HUB_REV: ${{ steps.hub.outputs.rev }}
+        run: |
+          bin="$GITHUB_WORKSPACE/cache/hub-target/debug"
+          if [ ! -x "$bin/opi-hub" ] || [ ! -x "$bin/opi-scripted-worker" ]; then
+            git init -q opi-hub
+            git -C opi-hub fetch -q --depth 1 "$HUB_URL" "$HUB_REV"
+            git -C opi-hub checkout -q FETCH_HEAD
+            # In opi-hub, so its own rust-toolchain.toml picks the toolchain
+            (cd opi-hub && cargo build --locked -p opi-hub --bin opi-hub \
+              -p opi-scripted-worker --bin opi-scripted-worker --target-dir ../cache/hub-target)
+          fi
+          echo "OPI_HUB_BIN=$bin/opi-hub" >> "$GITHUB_ENV"
+          echo "OPI_SCRIPTED_WORKER=$bin/opi-scripted-worker" >> "$GITHUB_ENV"
+
+      - name: Install cargo-deny
+        run: |
+          if [ ! -x cache/tools/bin/cargo-deny ]; then
+            CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-deny" \
+              cargo install --locked cargo-deny --version "$CARGO_DENY_VERSION" --root cache/tools
+          fi
+
+      - name: Build
+        working-directory: opi-cli
+        run: cargo build --locked --all-targets
+
+      - name: Clippy
+        working-directory: opi-cli
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Clippy for Windows
+        working-directory: opi-cli
+        run: cargo clippy --locked --all-targets --target x86_64-pc-windows-gnu -- -D warnings
+
+      - name: Clippy with the fuzz feature
+        working-directory: opi-cli
+        run: cargo clippy --locked --lib --features test-support -- -D warnings
+
+      - name: cargo-deny
+        working-directory: opi-cli
+        run: cargo deny check
+
+      - name: Test
+        # Job PID 1 never reaps, so tini reaps the hubs opi-cli starts
+        working-directory: opi-cli
+        env:
+          # The session golden masks the user name, unset in a container
+          USER: ci
+        run: tini -s -- cargo test --locked

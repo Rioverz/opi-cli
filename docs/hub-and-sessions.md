@@ -1,0 +1,149 @@
+# Hub and sessions
+
+What `opi hub stop` does and how `--force` differs, how sessions are picked, and what `attach`, `detach` and `watch`
+do when something goes wrong. Read this before you script opi-cli, or when a stop or a detach does not end the way
+you expect.
+
+## Contents
+
+- [Stop the hub](#stop-the-hub)
+- [Force a stop](#force-a-stop)
+- [Attach](#attach)
+- [Pick a session](#pick-a-session)
+- [Detach](#detach)
+- [Watch](#watch)
+- [When a call that changes a session fails](#when-a-call-that-changes-a-session-fails)
+
+## Stop the hub
+
+```console
+opi hub stop
+```
+
+`opi hub stop` stops opi-hub through `hub.stop`. If sessions are open it lists them and their controllers and asks
+y/N, because stopping closes them. `--yes` skips the question. With no terminal and no `--yes` it exits 2 and stops
+nothing.
+
+With `--json` the result has `endpoint` (the hub's address) and `sessions_closed` (how many sessions the stop closed).
+
+## Force a stop
+
+`opi hub stop --force` has two cases, depending on whether the hub answers.
+
+### A hub that answers
+
+opi-cli stops it through `hub.stop` with `force`, which also cuts a flash that has already started. The target state is
+then uncertain. It asks y/N as a plain stop does, and waits as long.
+
+The hub forces only for the hub operator or for the control holder of every started flash. opi-cli proves the operator
+with the token the hub writes to `operator.token` in its run folder. When that file is missing or unreadable, opi-cli
+says so and sends `force` alone. Its own connection holds no lease, so the hub then refuses whenever a flash has
+started, naming the sessions it does not hold.
+
+A forced stop prints each flash it cuts (session, target, probe, last progress), unless the flash ends first. The hub
+records each cut, and the next hub reports that probe and target as flash-uncertain until a verified program.
+
+With `--json`, the result has:
+
+- `endpoint`, `sessions_closed`
+- `forced`, always true. A plain stop has no `forced` member.
+- `cutting`, the flashes it cuts, as the hub sends them
+
+### A hub that does not answer
+
+opi-cli checks that the recorded process is that opi-hub: its image name, and a start time that matches the record. Then
+it:
+
+1. asks y/N. `--yes` skips the question, and with no terminal the exit is 2. A flash the hub runs is cut, and the next
+   hub reports that probe and target as flash-uncertain.
+2. checks the process again after the answer
+3. ends the process
+4. removes its stale lock, discovery and operator token files
+
+It refuses a process that is not the recorded hub, before or after the question (`not_the_hub`, exit 3).
+
+With `--json`, the result has `endpoint`, `pid` (the recorded process), `killed` (false if the process had already
+ended, also while the question was up) and `removed` (the stale file paths removed).
+
+## Attach
+
+```console
+opi session attach --target STM32F072RB
+```
+
+`attach` uses the only probe the hub lists. `--probe <selector|serial|kind|serial-prefix>` picks one:
+
+- an exact selector wins, then an exact serial
+- a kind or a serial prefix, in any case, works only when exactly one probe matches
+
+How opi-cli picks among several probes is in [Configuration](configuration.md#remembered-probe).
+
+`--transport swd` or `--transport jtag` names the wire protocol. Without it the hub decides. `--speed <kHz>` asks for a
+probe clock. The hub refuses 0 and a clock it cannot set, and the output shows the clock the session holds
+(`probe clock: <kHz> kHz`).
+
+The session stays open, with no controller, when opi-cli exits.
+
+## Pick a session
+
+`session status`, `session capabilities` and `detach` act on `--session <id>`, else on the only session the hub
+lists, detached or not. So do `opi debug stop-reason` and `opi control force`.
+
+Every other command that picks a session counts only sessions that are not detached. With none or several to choose
+from, they exit 2 and name every session.
+
+## Detach
+
+```console
+opi session detach
+```
+
+`detach` takes control if no one holds it, and never takes it by force. If another client holds control, the exit is 6
+and names that client. A detach whose `target_state_uncertain` is true exits 9, with the hub's result as the error's
+`data`.
+
+## Watch
+
+```console
+opi --json session watch
+```
+
+`opi session watch` prints the snapshot, then one line per event, then the final document (`{"ended", "events"}`).
+With `--json` the output is JSON Lines. An event kind this build does not know is printed as the hub sent it. With
+`--session` it shows that session only. The line format is in [Feed lines](commands.md#feed-lines).
+
+### How it ends
+
+| What happens | Exit |
+|---|---|
+| The watched session closes | 0 |
+| Ctrl-C (Ctrl-Break on Windows) or SIGTERM | 0 |
+| The reader closes stdout (on Linux, with stdout a pipe, at once, even when nothing is printed) | 0 |
+| The hub stops. The final document is `{"ended": "hub_stopped", "events", "cause"}` and `opi: note: opi-hub stopped: <cause>` goes to stderr | 0 |
+| The connection is lost with no stop (it closed, or the hub answered nothing for 60 s), or subscribing again fails. The message names the cause | 3 |
+
+A second Ctrl-C or SIGTERM while it ends exits 0 at once.
+
+### After an overflow
+
+After an overflow, the hub's or the client's own when stdout is not read, opi-cli prints the overflow line, subscribes
+again, prints a loss line and the new snapshot, and keeps watching.
+
+The loss line is `opi-cli.resubscribed` with `lost`, `first_lost_event_seq` and `last_lost_event_seq` under `--json`.
+In text it is `watch subscribed again: <n> event(s) lost`. The count is of events the hub recorded for any session
+(`event_seq` is the hub's), so under `--session` the lost events may belong to other sessions.
+
+## When a call that changes a session fails
+
+`attach` and `detach` exit 9 (`outcome_unknown`) when the connection fails under them, because the change may have
+happened. `opi session list` shows what is open.
+
+A deadline that passes exits 7, and the effect is unknown there too. A flash exits 9 instead (see
+[RTT and flash](rtt-and-flash.md)). Both print the warning that the target may have changed, and the JSON error has
+`target_state_uncertain` true.
+
+## See also
+
+- [Configuration](configuration.md)
+- [Exit codes](exit-codes.md) and [error names](errors.md)
+- [README](../README.md)

@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "result": {
+    "ack": {
+      "ok": true,
+      "operation_id": 0
+    },
+    "run_state": "halted",
+    "stop_reason": "user_halt"
+  },
+  "schema": "opi-cli/1"
+}

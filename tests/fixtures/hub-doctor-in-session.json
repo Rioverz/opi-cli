@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "result": {
+    "findings": [
+      {
+        "kind": "busy_device",
+        "message": "A probe is connected but held by a session in this opi-hub: detach that session or use it, then retry."
+      }
+    ],
+    "hub_key": {
+      "fingerprint": null,
+      "key_file": "<key file>"
+    }
+  },
+  "schema": "opi-cli/1"
+}

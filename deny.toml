@@ -1,0 +1,37 @@
+# Licence policy, cargo deny fails on any crate outside this list
+# Same allow list in opi-cli, opi-mcp and opi-hub, change every copy together
+
+[licenses]
+allow = [
+    "Apache-2.0",
+    "MIT",
+    # Unicode data tables of unicode-ident
+    "Unicode-3.0",
+]
+confidence-threshold = 0.93
+# Test-only crates are dependencies too
+include-dev = true
+exceptions = [
+    # File-level copyleft, used unmodified
+    { allow = ["MPL-2.0"], crate = "serialport" },
+    # Reached only through gdbstub
+    { allow = ["0BSD"], crate = "managed" },
+    # TLS and key crypto (ISC parts of ring)
+    # licence text in licenses/ring
+    { allow = ["ISC"], crate = "ring" },
+    # Reached only through ring and rustls-webpki
+    { allow = ["ISC"], crate = "untrusted" },
+    # Certificate checks of rustls
+    { allow = ["ISC"], crate = "rustls-webpki" },
+    # Constant-time compares inside rustls
+    { allow = ["BSD-3-Clause"], crate = "subtle" },
+]
+
+# Unmaintained crates with no fixed version, the bincode, paste and
+# unsafe-libyaml ids also in opi-hub and opi-mcp, change together
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2025-0141", reason = "bincode is unmaintained; reaches this repo only through the opi-hub test-support dev dependency; opi-hub ignores the same id" },
+    { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained; reaches this repo only through the opi-hub test-support dev dependency; opi-hub ignores the same id" },
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml is unmaintained; reaches this repo only through the opi-hub test-support dev dependency; opi-hub ignores the same id" },
+]

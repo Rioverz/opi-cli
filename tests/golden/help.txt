@@ -1,0 +1,981 @@
+$ opi --help
+The command-line client of opi-hub
+
+Usage: opi [OPTIONS] <COMMAND>
+
+Commands:
+  hub          opi-hub itself
+  probe        Debug probes
+  session      Debug sessions: one probe attached to one target
+  target       The targets opi-hub knows, and the one on a probe
+  debug        Run control of a session's core; needs control, taken if no one holds it
+  reg          The core's registers; a write needs control, taken if no one holds it
+  mem          Target memory; a write needs control, taken if no one holds it
+  bp           Hardware breakpoints; needs control, taken if no one holds it
+  wp           Watchpoints; needs control, taken if no one holds it
+  flash        The target's flash; needs control, taken if no one holds it
+  control      Who controls a session
+  rtt          Print a session's RTT text as it arrives, until Ctrl-C; --input also sends stdin to the target
+  gdb          Print the line that connects GDB to a probe's session; opens one if none
+  log          The session files opi-hub saves; never contacts a hub
+  sym          Symbols in an ELF file; never contacts an opi-hub
+  diagnostics  A report file to attach to a bug report; never contacts an opi-hub
+  commands     List every command with its one-line help; never contacts an opi-hub
+  completions  Print the completion script for a shell; never contacts an opi-hub
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi hub --help
+opi-hub itself
+
+Usage: opi hub [OPTIONS] <COMMAND>
+
+Commands:
+  start     Start opi-hub if none answers, and show it
+  status    Show the running opi-hub; never starts one
+  stop      Stop opi-hub; asks first when sessions are open
+  doctor    Show what opi-hub finds wrong with the probes; starts the hub if none answers
+  trust     Save the opi-hub key a named key file's hub must show; needs OPI_HUB_KEY_FILE and the hub's URL
+  identity  opi-hub's own key
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi hub start --help
+Start opi-hub if none answers, and show it
+
+Usage: opi hub start [OPTIONS]
+
+Options:
+      --json                       Print one JSON document on stdout; everything else goes to stderr
+      --log-values                 Start an opi-hub that saves memory and register values in its session files; only when this command starts it
+      --allow-unattended-takeover  Start an opi-hub that lets a client take a session with no person asking (--yes); only when this command starts it
+      --client-id <NAME>           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help                       Print help
+  -V, --version                    Print version
+
+$ opi hub status --help
+Show the running opi-hub; never starts one
+
+Usage: opi hub status [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi hub stop --help
+Stop opi-hub; asks first when sessions are open
+
+Usage: opi hub stop [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --yes               Do not ask; stop even when sessions are open
+      --force             Also cut a started flash, or end an opi-hub that does not answer
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi hub doctor --help
+Show what opi-hub finds wrong with the probes; starts the hub if none answers
+
+Usage: opi hub doctor [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi hub trust --help
+Save the opi-hub key a named key file's hub must show; needs OPI_HUB_KEY_FILE and the hub's URL
+
+Usage: opi hub trust [OPTIONS] <--fingerprint <FINGERPRINT>|--cert <FILE>>
+
+Options:
+      --fingerprint <FINGERPRINT>  The key fingerprint `opi hub doctor` prints where opi-hub runs
+      --json                       Print one JSON document on stdout; everything else goes to stderr
+      --cert <FILE>                A file holding opi-hub's certificate (PEM)
+      --client-id <NAME>           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help                       Print help
+  -V, --version                    Print version
+
+$ opi hub identity --help
+opi-hub's own key
+
+Usage: opi hub identity [OPTIONS] <COMMAND>
+
+Commands:
+  rotate  Make a new opi-hub key; the hub must be stopped
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi hub identity rotate --help
+Make a new opi-hub key; the hub must be stopped
+
+Usage: opi hub identity rotate [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi probe --help
+Debug probes
+
+Usage: opi probe [OPTIONS] <COMMAND>
+
+Commands:
+  list   List the probes opi-hub sees
+  vtref  Show the target voltage a probe measures; starts opi-hub if none answers
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi probe list --help
+List the probes opi-hub sees
+
+Usage: opi probe list [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi probe vtref --help
+Show the target voltage a probe measures; starts opi-hub if none answers
+
+Usage: opi probe vtref [OPTIONS]
+
+Options:
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+      --probe <SELECTOR|SERIAL|KIND|SERIAL-PREFIX>
+          The probe: its selector or serial, else its kind or a serial prefix that only one probe matches
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help
+          Print help
+  -V, --version
+          Print version
+
+$ opi session --help
+Debug sessions: one probe attached to one target
+
+Usage: opi session [OPTIONS] <COMMAND>
+
+Commands:
+  attach        Open a session that stays open with no controller after opi-cli exits
+  list          List the open sessions
+  status        Show one session
+  detach        Close a session; needs control, taken if no one holds it
+  watch         Print the sessions' events as they happen, until Ctrl-C
+  capabilities  Show what a session can do: debug, flash, breakpoints, watchpoints, transport
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi session attach --help
+Open a session that stays open with no controller after opi-cli exits
+
+Usage: opi session attach [OPTIONS]
+
+Options:
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+
+      --probe <SELECTOR|SERIAL|KIND|SERIAL-PREFIX>
+          The probe: its selector or serial, else its kind or a serial prefix that only one probe matches
+
+      --target <NAME>
+          The target's name; default: the one opi-hub identifies
+
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+
+      --transport <TRANSPORT>
+          Wire protocol (swd or jtag); default: opi-hub decides
+
+          Possible values:
+          - swd:  Serial Wire Debug
+          - jtag: JTAG
+
+      --under-reset
+          Attach while the target is held in reset
+
+      --speed <KHZ>
+          Probe clock in kHz (default: the probe's own clock)
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+$ opi session list --help
+List the open sessions
+
+Usage: opi session list [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi session status --help
+Show one session
+
+Usage: opi session status [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi session detach --help
+Close a session; needs control, taken if no one holds it
+
+Usage: opi session detach [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi session watch --help
+Print the sessions' events as they happen, until Ctrl-C
+
+Usage: opi session watch [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      Only this session's events; it ends when that session closes
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi session capabilities --help
+Show what a session can do: debug, flash, breakpoints, watchpoints, transport
+
+Usage: opi session capabilities [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi target --help
+The targets opi-hub knows, and the one on a probe
+
+Usage: opi target [OPTIONS] <COMMAND>
+
+Commands:
+  list     List opi-hub's target catalog
+  search   Search opi-hub's target catalog
+  resolve  Identify the target on a probe
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi target list --help
+List opi-hub's target catalog
+
+Usage: opi target list [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi target search --help
+Search opi-hub's target catalog
+
+Usage: opi target search [OPTIONS] <TEXT>
+
+Arguments:
+  <TEXT>  Text to match against each target's name, its aliases and its family
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi target resolve --help
+Identify the target on a probe
+
+Usage: opi target resolve [OPTIONS]
+
+Options:
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+
+      --probe <SELECTOR|SERIAL|KIND|SERIAL-PREFIX>
+          The probe: its selector or serial, else its kind or a serial prefix that only one probe matches
+
+      --transport <TRANSPORT>
+          Wire protocol (swd or jtag); default: opi-hub decides
+
+          Possible values:
+          - swd:  Serial Wire Debug
+          - jtag: JTAG
+
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+$ opi debug --help
+Run control of a session's core; needs control, taken if no one holds it
+
+Usage: opi debug [OPTIONS] <COMMAND>
+
+Commands:
+  halt         Halt the core
+  run          Let the core run
+  step         Step the halted core by one instruction
+  reset        Reset the core and let it run
+  reset-halt   Reset the core and halt it at the reset vector
+  stop-reason  Show the run state and why the core last stopped; needs no control
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi debug halt --help
+Halt the core
+
+Usage: opi debug halt [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --timeout-ms <MS>   How long opi-hub waits for the halt; default: the hub's
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi debug run --help
+Let the core run
+
+Usage: opi debug run [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi debug step --help
+Step the halted core by one instruction
+
+Usage: opi debug step [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi debug reset --help
+Reset the core and let it run
+
+Usage: opi debug reset [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi debug reset-halt --help
+Reset the core and halt it at the reset vector
+
+Usage: opi debug reset-halt [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --timeout-ms <MS>   How long opi-hub waits for the halt; default: the hub's
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi debug stop-reason --help
+Show the run state and why the core last stopped; needs no control
+
+Usage: opi debug stop-reason [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi reg --help
+The core's registers; a write needs control, taken if no one holds it
+
+Usage: opi reg [OPTIONS] <COMMAND>
+
+Commands:
+  list   List the core's registers and their values; needs no control
+  read   Read one register; needs no control
+  write  Write one register
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi reg list --help
+List the core's registers and their values; needs no control
+
+Usage: opi reg list [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi reg read --help
+Read one register; needs no control
+
+Usage: opi reg read [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>  The register's name, as `reg list` shows it
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi reg write --help
+Write one register
+
+Usage: opi reg write [OPTIONS] <NAME> <VALUE>
+
+Arguments:
+  <NAME>   The register's name, as `reg list` shows it
+  <VALUE>  The value, decimal or 0x hex
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi mem --help
+Target memory; a write needs control, taken if no one holds it
+
+Usage: opi mem [OPTIONS] <COMMAND>
+
+Commands:
+  read   Read a block of memory; needs no control
+  write  Write bytes to memory
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi mem read --help
+Read a block of memory; needs no control
+
+Usage: opi mem read [OPTIONS] <ADDRESS> <LENGTH>
+
+Arguments:
+  <ADDRESS>
+          The first address, decimal or 0x hex
+
+  <LENGTH>
+          How many bytes, 1 to 16384
+
+Options:
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+
+      --width <WIDTH>
+          Every access is this many bits wide; the address and length must be multiples of it
+
+          Possible values:
+          - 8:  8-bit accesses
+          - 16: 16-bit accesses
+          - 32: 32-bit accesses
+
+      --session <ID>
+          The session, by default the only usable one, see docs/hub-and-sessions.md
+
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+$ opi mem write --help
+Write bytes to memory
+
+Usage: opi mem write [OPTIONS] <ADDRESS> <BYTES>
+
+Arguments:
+  <ADDRESS>
+          The first address, decimal or 0x hex
+
+  <BYTES>
+          The bytes as hex digits, two per byte, at most 16384 bytes, for example deadbeef
+
+Options:
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+
+      --width <WIDTH>
+          Every access is this many bits wide; the address and length must be multiples of it
+
+          Possible values:
+          - 8:  8-bit accesses
+          - 16: 16-bit accesses
+          - 32: 32-bit accesses
+
+      --verify
+          Read the bytes back after the write and exit 8 at the first byte that differs. Reading can change a peripheral register, for example clear a flag or pop a FIFO. A match proves only that the bytes read back as written, so a write of bytes the address already held looks the same as a dropped one. A running core, DMA or a forced control take-over can change the span between the write and the read. A mismatch at a flash address means the chip dropped the write, use opi flash for flash
+
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+
+      --session <ID>
+          The session, by default the only usable one, see docs/hub-and-sessions.md
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+$ opi bp --help
+Hardware breakpoints; needs control, taken if no one holds it
+
+Usage: opi bp [OPTIONS] <COMMAND>
+
+Commands:
+  set    Set a hardware breakpoint
+  clear  Clear a breakpoint
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi bp set --help
+Set a hardware breakpoint
+
+Usage: opi bp set [OPTIONS] <ADDRESS>
+
+Arguments:
+  <ADDRESS>  The address, decimal or 0x hex
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi bp clear --help
+Clear a breakpoint
+
+Usage: opi bp clear [OPTIONS] <ADDRESS>
+
+Arguments:
+  <ADDRESS>  The address, decimal or 0x hex
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi wp --help
+Watchpoints; needs control, taken if no one holds it
+
+Usage: opi wp [OPTIONS] <COMMAND>
+
+Commands:
+  set    Set a watchpoint
+  clear  Clear a watchpoint
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi wp set --help
+Set a watchpoint
+
+Usage: opi wp set [OPTIONS] --access <ACCESS> <ADDRESS>
+
+Arguments:
+  <ADDRESS>
+          The address, decimal or 0x hex
+
+Options:
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+
+      --session <ID>
+          The session, by default the only usable one, see docs/hub-and-sessions.md
+
+      --access <ACCESS>
+          Which accesses stop the core
+
+          Possible values:
+          - read:   Reads of the address
+          - write:  Writes to the address
+          - access: Reads and writes
+
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+$ opi wp clear --help
+Clear a watchpoint
+
+Usage: opi wp clear [OPTIONS] <ADDRESS>
+
+Arguments:
+  <ADDRESS>  The address, decimal or 0x hex
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi flash --help
+The target's flash; needs control, taken if no one holds it
+
+Usage: opi flash [OPTIONS] <COMMAND>
+
+Commands:
+  program  Write an image to the target's flash; prints its events, then the result
+  erase    Erase the target's main flash; asks first
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi flash program --help
+Write an image to the target's flash; prints its events, then the result
+
+Usage: opi flash program [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>
+          The image file: .elf, .hex, or .bin as raw
+
+Options:
+      --format <FORMAT>
+          The image's format; default: from the file's extension
+
+          Possible values:
+          - elf: An ELF file
+          - hex: An Intel HEX file
+          - raw: Raw bytes, written from --base-address
+
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+
+      --base-address <ADDRESS>
+          Where a raw image starts, decimal or 0x hex; needed for raw
+
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+
+      --no-verify
+          Do not read the image back after writing it
+
+      --yes
+          Accept a failed target check without asking
+
+      --session <ID>
+          The session, by default the only usable one, see docs/hub-and-sessions.md
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+$ opi flash erase --help
+Erase the target's main flash; asks first
+
+Usage: opi flash erase [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --yes               Do not ask: yes to the erase and to a failed target check
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi control --help
+Who controls a session
+
+Usage: opi control [OPTIONS] <COMMAND>
+
+Commands:
+  force  Take control of a session from its holder, then release it at once; asks first
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi control force --help
+Take control of a session from its holder, then release it at once; asks first
+
+Usage: opi control force [OPTIONS] --reason <TEXT>
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --reason <TEXT>     Why, shown to every client of the session; required
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+      --yes               Do not ask; takes control as unattended, which opi-hub allows only when started with --allow-unattended-takeover
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi rtt --help
+Print a session's RTT text as it arrives, until Ctrl-C; --input also sends stdin to the target
+
+Usage: opi rtt [OPTIONS]
+
+Options:
+      --json                         Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>                 The session, by default the only usable one, see docs/hub-and-sessions.md
+      --channel <N>                  The up channel to read [default: 0]
+      --client-id <NAME>             The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+      --from <latest|oldest|OFFSET>  Where to start: latest for what comes next, oldest for what opi-hub kept, or a byte offset [default: latest]
+      --input                        Also send stdin to the target; takes control for the run
+      --down-channel <N>             The down channel stdin goes to; default: --channel
+      --elf <FILE>                   The image's ELF, which gives the control block address; no RAM scan
+      --control-block <ADDRESS>      The control block's address, decimal or 0x hex; no RAM scan
+  -h, --help                         Print help
+  -V, --version                      Print version
+
+$ opi gdb --help
+Print the line that connects GDB to a probe's session; opens one if none
+
+Usage: opi gdb [OPTIONS]
+
+Options:
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+      --probe <SELECTOR|SERIAL|KIND|SERIAL-PREFIX>
+          The probe: its selector or serial, else its kind or a serial prefix that only one probe matches
+      --force
+          Take control from whoever holds the session, then release it for GDB; asks first
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+      --reason <TEXT>
+          Why, shown to every client of the session; only with --force
+      --yes
+          Do not ask; takes control as unattended, which opi-hub allows only when started with --allow-unattended-takeover
+  -h, --help
+          Print help
+  -V, --version
+          Print version
+
+$ opi log --help
+The session files opi-hub saves; never contacts a hub
+
+Usage: opi log [OPTIONS] <COMMAND>
+
+Commands:
+  show  Print a saved session file as `opi session watch` prints its events
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi log show --help
+Print a saved session file as `opi session watch` prints its events
+
+Usage: opi log show [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  The saved session file, from the sessions folder in opi-hub's log folder
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi sym --help
+Symbols in an ELF file; never contacts an opi-hub
+
+Usage: opi sym [OPTIONS] <COMMAND>
+
+Commands:
+  find  Print a symbol's address, size and kind, or the symbol that holds an address
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi sym find --help
+Print a symbol's address, size and kind, or the symbol that holds an address
+
+Usage: opi sym find [OPTIONS] <ELF> <QUERY>
+
+Arguments:
+  <ELF>    The ELF file, with its symbol table
+  <QUERY>  A symbol name, or an address in decimal or 0x hex
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi diagnostics --help
+A report file to attach to a bug report; never contacts an opi-hub
+
+Usage: opi diagnostics [OPTIONS] <COMMAND>
+
+Commands:
+  create  Gather versions, OS, failing session and crash records into one file; shows it, then asks
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi diagnostics create --help
+Gather versions, OS, failing session and crash records into one file; shows it, then asks
+
+Usage: opi diagnostics create [OPTIONS] --output <FILE>
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --output <FILE>     The report file to write; must not exist
+      --yes               Do not ask; save the report as shown
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi commands --help
+List every command with its one-line help; never contacts an opi-hub
+
+Usage: opi commands [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi completions --help
+Print the completion script for a shell; never contacts an opi-hub
+
+Load it from the shell's startup file:
+  bash        eval "$(opi completions bash)" in ~/.bashrc
+  zsh         source <(opi completions zsh) in ~/.zshrc, after compinit
+  fish        opi completions fish | source in ~/.config/fish/config.fish
+  powershell  opi completions powershell | Out-String | Invoke-Expression in $PROFILE
+
+Usage: opi completions [OPTIONS] <SHELL>
+
+Arguments:
+  <SHELL>
+          The shell the script is for
+
+          Possible values:
+          - bash:       Bash
+          - zsh:        Zsh
+          - fish:       Fish
+          - powershell: PowerShell
+
+Options:
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+

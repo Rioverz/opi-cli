@@ -1,0 +1,384 @@
+{
+  "ambiguous_probe": {
+    "action": null,
+    "case": "session attach --probe a kind both probes have",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "bad_result": {
+    "action": null,
+    "case": "session detach, the result does not read",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "confirmation_needed": {
+    "action": null,
+    "case": "hub stop with a session open, no terminal and no --yes",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "connection_closed": {
+    "action": null,
+    "case": "session list, the Hub sends a close frame instead of the answer",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "flash_outcome_unknown": {
+    "action": null,
+    "case": "flash program, the Hub answers an outcome word this build does not know",
+    "code": null,
+    "data": "object",
+    "detail": "null",
+    "exit": 9,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": true
+  },
+  "hub_access": {
+    "pinned_by": "a_hub_key_refusal_exits_3_named_hub_access_with_the_clients_text",
+    "unreached": "needs the pinned connect"
+  },
+  "hub_exited": {
+    "pinned_by": "a_hub_that_exits_before_it_answers_exits_3_and_its_output_is_in_the_log",
+    "unreached": "needs an opi-hub on the search path that exits before it answers"
+  },
+  "hub_not_running": {
+    "action": null,
+    "case": "hub status, no Hub running",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "hub_program_not_found": {
+    "action": null,
+    "case": "probe list, no opi-hub to start",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "hub_running": {
+    "action": null,
+    "case": "hub identity rotate while a Hub holds the state lock",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 5,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "hub_start_failed": {
+    "action": null,
+    "case": "probe list, the opi-hub on the search path is not a program",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "hub_still_running": {
+    "pinned_by": "a_hub_that_answers_stop_and_stays_is_still_running_after_the_stop_wait",
+    "unreached": "needs a Hub that keeps its record past the Hub's stop bound"
+  },
+  "hub_still_starting": {
+    "pinned_by": "a_hub_that_does_not_answer_in_time_exits_3_names_its_log_and_keeps_starting",
+    "unreached": "needs a started Hub silent past the 10 s start wait, left running"
+  },
+  "hub_stopped": {
+    "pinned_by": "a_read_call_cut_by_a_stop_exits_3_hub_stopped_and_a_changing_one_9_outcome_unknown",
+    "unreached": "needs a call cut by a Hub stop; the in-process Hub answers before it stops"
+  },
+  "hub_unreachable": {
+    "action": null,
+    "case": "--hub names a port nothing listens on",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "internal": {
+    "unreached": "a typed result that does not encode as JSON; no input makes one"
+  },
+  "no_gdb_door": {
+    "action": null,
+    "case": "gdb on a session with no GDB door",
+    "code": null,
+    "data": "object",
+    "detail": "null",
+    "exit": 5,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "no_probe": {
+    "action": null,
+    "case": "session attach, the Hub lists no probe",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 4,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "no_symbol": {
+    "action": null,
+    "case": "rtt --elf of an ELF with no control block symbol",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "no_symbol_table": {
+    "action": null,
+    "case": "rtt --elf of an ELF with no symbol table",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "no_target": {
+    "action": null,
+    "case": "flash program on a session with no identified target",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 5,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "no_user_directory": {
+    "action": null,
+    "case": "hub status with no data dir and no home or state folder variable",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "not_confirmed": {
+    "unreached": "needs a terminal to answer no; test runs have none"
+  },
+  "not_elf": {
+    "action": null,
+    "case": "rtt --elf of a text file",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "not_the_hub": {
+    "action": null,
+    "case": "hub stop --force, the recorded pid is a running program, not opi-hub",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "outcome_unknown": {
+    "action": null,
+    "case": "session detach, the connection drops under the call",
+    "code": null,
+    "data": "object",
+    "detail": "null",
+    "exit": 9,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": true
+  },
+  "output_exists": {
+    "action": null,
+    "case": "the report file exists",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "probe_needed": {
+    "action": null,
+    "case": "session attach, two probes and no --probe",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "protocol_mismatch": {
+    "action": null,
+    "case": "session list, the Hub speaks another API version",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "session_controlled": {
+    "action": null,
+    "case": "gdb while another client holds control",
+    "code": null,
+    "data": "object",
+    "detail": "null",
+    "exit": 6,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "session_needed": {
+    "action": null,
+    "case": "session status with no session open",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "target_state_uncertain": {
+    "action": null,
+    "case": "scripted detach, its release unobserved",
+    "code": null,
+    "data": "object",
+    "detail": "null",
+    "exit": 9,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": true
+  },
+  "timeout": {
+    "pinned_by": "a_full_down_channel_is_timeout_naming_the_channel",
+    "unreached": "needs the client's call deadline to pass; the RTT down channel's 10 s give-up names it in a note"
+  },
+  "transport": {
+    "action": null,
+    "case": "session list, the Hub answers with a binary frame",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "unknown_probe": {
+    "action": null,
+    "case": "session attach --probe no listed probe matches",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "unknown_session": {
+    "action": null,
+    "case": "session watch --session that is not open",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "unreadable_file": {
+    "action": null,
+    "case": "log show of a file that does not exist",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "unwritable_file": {
+    "action": null,
+    "case": "the report file's folder does not exist",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "usage": {
+    "action": null,
+    "case": "--json without --yes",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "verify_failed": {
+    "action": null,
+    "case": "flash program on the verify-failed scenario",
+    "code": null,
+    "data": "object",
+    "detail": "null",
+    "exit": 8,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  }
+}

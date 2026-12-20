@@ -1,0 +1,20 @@
+{
+  "error": {
+    "action": "fix_request",
+    "code": -32012,
+    "data": {
+      "action": "fix_request",
+      "code": "core_not_halted",
+      "detail": "scripted core_not_halted",
+      "target_state_uncertain": false
+    },
+    "detail": "scripted core_not_halted",
+    "message": "worker returned core_not_halted: scripted core_not_halted",
+    "name": "invalid_state",
+    "origin": null,
+    "reason": "core_not_halted",
+    "target_state_uncertain": false
+  },
+  "ok": false,
+  "schema": "opi-cli/1"
+}

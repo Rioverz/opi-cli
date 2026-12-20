@@ -1,0 +1,23 @@
+{
+  "error": {
+    "action": null,
+    "code": null,
+    "data": {
+      "initial_state": "halted",
+      "ok": true,
+      "operation_id": 0,
+      "outcome": "released_unknown",
+      "reason": "release_not_observed",
+      "resulting_state": "unknown",
+      "target_state_uncertain": true
+    },
+    "detail": null,
+    "message": "detached session sess-<id> (released_unknown), but the target's state is uncertain",
+    "name": "target_state_uncertain",
+    "origin": null,
+    "reason": null,
+    "target_state_uncertain": true
+  },
+  "ok": false,
+  "schema": "opi-cli/1"
+}

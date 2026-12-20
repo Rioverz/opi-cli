@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "result": {
+    "run_state": "halted",
+    "session_id": "sess-<id>",
+    "stop_reason": "user_halt"
+  },
+  "schema": "opi-cli/1"
+}

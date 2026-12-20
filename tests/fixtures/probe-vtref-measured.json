@@ -1,0 +1,7 @@
+{
+  "ok": true,
+  "result": {
+    "target_voltage_mv": 3304
+  },
+  "schema": "opi-cli/1"
+}

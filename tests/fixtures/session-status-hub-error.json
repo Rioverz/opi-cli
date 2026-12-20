@@ -1,0 +1,20 @@
+{
+  "error": {
+    "action": "fix_request",
+    "code": -32012,
+    "data": {
+      "action": "fix_request",
+      "code": "unknown_session",
+      "origin": "hub",
+      "target_state_uncertain": false
+    },
+    "detail": null,
+    "message": "unknown session",
+    "name": "invalid_state",
+    "origin": "hub",
+    "reason": "unknown_session",
+    "target_state_uncertain": false
+  },
+  "ok": false,
+  "schema": "opi-cli/1"
+}

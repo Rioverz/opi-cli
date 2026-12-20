@@ -1,0 +1,81 @@
+[
+  {
+    "method": "session.operation",
+    "params": {
+      "event_seq": 0,
+      "operation": {
+        "kind": "flash.erase",
+        "operation_id": 0
+      },
+      "origin": {
+        "client_id": "<client>",
+        "connection_id": 0,
+        "kind": "rpc"
+      },
+      "phase": "issued",
+      "session_id": "sess-<id>",
+      "summary": {
+        "region": "main"
+      },
+      "time_ms": 0
+    }
+  },
+  {
+    "method": "flash.progress",
+    "params": {
+      "bytes_done": 0,
+      "event_seq": 0,
+      "operation_id": 0,
+      "session_id": "sess-<id>",
+      "stage": "erase",
+      "time_ms": 0,
+      "total_bytes": 1
+    }
+  },
+  {
+    "method": "flash.progress",
+    "params": {
+      "bytes_done": 1,
+      "event_seq": 0,
+      "operation_id": 0,
+      "session_id": "sess-<id>",
+      "stage": "erase",
+      "time_ms": 0,
+      "total_bytes": 1
+    }
+  },
+  {
+    "method": "session.operation",
+    "params": {
+      "duration_ms": 0,
+      "event_seq": 0,
+      "operation": {
+        "kind": "flash.erase",
+        "operation_id": 0
+      },
+      "origin": {
+        "client_id": "<client>",
+        "connection_id": 0,
+        "kind": "rpc"
+      },
+      "phase": "result",
+      "session_id": "sess-<id>",
+      "summary": {
+        "bytes_written": 0,
+        "outcome": "erased"
+      },
+      "time_ms": 0
+    }
+  },
+  {
+    "ok": true,
+    "result": {
+      "affected_address": null,
+      "affected_region": "main",
+      "bytes_written": 0,
+      "operation_id": 0,
+      "outcome": "erased"
+    },
+    "schema": "opi-cli/1"
+  }
+]

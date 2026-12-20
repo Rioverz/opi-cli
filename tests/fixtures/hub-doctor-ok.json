@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "result": {
+    "findings": [
+      {
+        "kind": "ok",
+        "message": "1 probe(s) available: scripted-probe"
+      }
+    ],
+    "hub_key": {
+      "fingerprint": null,
+      "key_file": "<key file>"
+    }
+  },
+  "schema": "opi-cli/1"
+}

@@ -1,0 +1,171 @@
+# opi-cli
+
+opi-cli is the command line for OPI, for debugging embedded chips through a USB debug probe. It flashes firmware, reads
+and writes memory and registers, controls the core, and streams RTT log text from a running target.
+
+[![version](https://img.shields.io/github/v/release/Rioverz/opi?label=version)](https://github.com/Rioverz/opi/releases)
+[![licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
+
+opi-cli is a client of opi-hub, the OPI background service that owns the probes. The commands that reach a probe are
+calls to the hub, and the hub starts on demand the first time a command needs it. You type opi-cli as `opi`.
+For the whole system see the [OPI overview](https://github.com/Rioverz/opi).
+The [glossary](https://github.com/Rioverz/opi-hub/blob/main/docs/glossary.md) defines the words these docs use.
+
+## What it does
+
+- Lists probes and attaches a debug session to a target. The session stays open after opi-cli exits
+  ([sessions](docs/hub-and-sessions.md)).
+- Programs and erases flash from ELF, Intel HEX or raw images ([flash](docs/rtt-and-flash.md)).
+- Streams RTT text from a session and sends stdin to the target.
+- Halts, runs, steps and resets the core; reads and writes registers and memory; sets breakpoints and watchpoints.
+- Prints the one line that connects GDB to a probe's session.
+- Prints every result as one JSON document with `--json`, with stable exit codes for scripts
+  ([JSON and errors](docs/errors.md)).
+- Writes a report file you can read before you attach it to a bug report.
+
+## Install
+
+Linux on x86_64 is the supported platform; aarch64 is planned. The release installer puts `opi`, `opi-hub`, its probe
+worker and `opi-mcp` in `~/.opi/bin`:
+
+```console
+curl -fsSL https://rioverz.com/opi/install.sh | sh
+```
+
+The [install page](https://github.com/Rioverz/opi/blob/main/install/README.md) has the install command with a fixed
+version for CI, how the download is checked, and how to update and uninstall. To build from source instead, see
+[Build from source](#build-from-source-and-test). opi-cli looks for `opi-hub` next to itself, then on `PATH`.
+
+Check the install:
+
+```console
+opi --version
+```
+
+A probe needs a udev rule before a normal user can open it. opi-hub ships `60-opi.rules` (in `packaging/linux`). It
+covers ST-LINK probes and the Raspberry Pi Debug Probe only; other probes need a rule of your own. When a probe cannot
+be opened, `opi hub doctor` prints the rule and the commands that install it.
+
+## Quick start
+
+Attach to a board, flash an image, read its RTT text, then close the session. The hub starts by itself on the first
+command that needs it.
+
+```console
+opi probe list
+opi session attach --target STM32F072RB
+opi flash program app.elf
+opi rtt --elf app.elf
+opi session detach
+```
+
+`--elf` lets `opi rtt` find the RTT control block from the image instead of scanning RAM. Ctrl-C ends the reader.
+With more than one probe attached, opi-cli asks which to use at a terminal, or exits 2 and lists them in a script;
+`--probe` picks one.
+
+Connecting GDB takes one command:
+
+```console
+$ opi gdb
+target extended-remote 127.0.0.1:50123
+```
+
+Paste that line into a GDB for your target's architecture. More in [GDB with opi-cli](docs/gdb.md).
+
+## Commands
+
+`opi commands` lists every command with its one-line help; [`docs/commands.md`](docs/commands.md) is generated from the same command tree.
+Add `--help` to any command for its options.
+
+| Command | What it does |
+|---|---|
+| `opi hub` | `start`, `status`, `stop`, `doctor`, `trust`, `identity rotate` |
+| `opi probe` | `list`, `vtref` |
+| `opi session` | `attach`, `list`, `status`, `detach`, `watch`, `capabilities` |
+| `opi target` | `list`, `search`, `resolve` |
+| `opi debug` | `halt`, `run`, `step`, `reset`, `reset-halt`, `stop-reason` |
+| `opi reg`, `opi mem` | read and write registers and memory |
+| `opi bp`, `opi wp` | set and clear breakpoints and watchpoints |
+| `opi flash` | `program`, `erase` |
+| `opi control` | who controls a session; `force` takes control from its holder and releases it at once |
+| `opi rtt` | print RTT text |
+| `opi gdb` | print the GDB connect line |
+| `opi log`, `opi sym` | read saved session files and ELF symbols; no hub contact |
+| `opi diagnostics`, `opi completions` | report file; shell completion scripts; no hub contact |
+
+## Configuration
+
+| Setting | What it does | Default |
+|---|---|---|
+| `OPI_HUB_URL` | Use this hub and never start one (the hidden `--hub <url>` flag does the same) | the hub in the discovery file |
+| `OPI_HUB_KEY_FILE` | A copy of the hub's `access.key`, for a hub at a given URL | the key in the hub's run folder |
+| `OPI_HUB_DATA_DIR` | The hub's data folder | per-user folder of the platform |
+| `--client-id <name>` or `OPI_CLIENT_ID` | The name this client shows the hub | your user name, then `opi-cli` |
+| `--json` | One JSON document on stdout | text |
+
+Every connection is TLS, and opi-cli checks the hub's key before it sends anything. Details, the order of lookup and
+the files opi-cli reads are in [Configuration](docs/configuration.md).
+
+## Supported hardware
+
+opi-cli reaches the chips and probes the hub does, plus chips described by a user target file. OPI's built-in chip list
+is the one its debug engine ships.
+
+| | Status |
+|---|---|
+| Probes with a shipped Linux udev rule | ST-LINK V2, V2-1 and V3; Raspberry Pi Debug Probe |
+| Wire protocols | SWD and JTAG |
+| Tested on | Arm Cortex-M0, M0+, M4, M7 and M33 boards ([list](https://github.com/Rioverz/opi#supported-hardware)); OPI should work with any Arm Cortex-M chip that [probe-rs supports](https://probe.rs/targets/) as of version 0.32, the one OPI ships |
+
+The [Chips and probes](https://github.com/Rioverz/opi-hub#chips-and-probes) section of the opi-hub README has the limits
+and the JTAG notes.
+`STM32F072RB` in the examples is only an example target name.
+
+SEGGER is a trademark of SEGGER Microcontroller GmbH. Raspberry Pi is a trademark of Raspberry Pi Ltd. OPI is
+not affiliated with, endorsed by or sponsored by any of them. The names appear only to say which hardware works with
+OPI.
+
+## Known limits
+
+- Without `--transport`, opi-hub decides the wire protocol. A JTAG-only chip may need `--transport jtag`. JTAG reaches
+  one target on the chain. It is tested on Arm Cortex-M4 (STM32F446, at 1 MHz) and Cortex-M7
+  (STM32H743, at 1, 4 and 12 MHz) with our in-house CMSIS-DAP probe. No commercial probe has been tested on JTAG yet.
+- With no `--target`, the hub tries to identify the chip at attach. When it finds no single chip the attach fails;
+  name the chip with `--target`.
+- A chip from a user target file attaches as `identity_unverified`, and an erase needs a token that says so.
+- A target whose RTT up channel is in block mode stalls while nothing reads it. Keep a reader running.
+- The JSON `result` shows the members this build knows. A member that a newer hub adds appears once you use the
+  matching opi-cli build.
+- Releases are Linux only. There is no Windows or macOS build in a release.
+
+## More
+
+- [Commands](docs/commands.md): every command and the feed line format.
+- [Configuration](docs/configuration.md): the hub address, its key, auto-start, files and variables.
+- [Hub and sessions](docs/hub-and-sessions.md): `hub stop` and `--force`, attach, detach, watch.
+- [RTT and flash](docs/rtt-and-flash.md): `opi rtt`, `opi flash`, `opi mem write --verify`.
+- [GDB with opi-cli](docs/gdb.md)
+- [JSON output, error names and exit codes](docs/errors.md)
+- [Report a bug](docs/report-a-bug.md): the report file and what it leaves out.
+
+## Build from source and test
+
+You need Rust 1.95.0 (pinned in `rust-toolchain.toml`) and Git. On Linux you also need `libudev-dev` and
+`pkg-config`, because the hub is built from the same pin.
+
+```console
+cargo build --release --locked
+```
+
+The binary is `target/release/opi`. Build `opi-hub` and `opi-probe-rs-worker` from the opi-hub commit pinned in
+`Cargo.toml`, and put them beside it. The full list of checks and how the tests find the hub is in
+[Development](docs/development.md).
+
+## Report a bug
+
+Run `opi diagnostics create --output opi-report.json`, read the file, and attach it to your issue. Nothing is sent
+anywhere. See [Report a bug](docs/report-a-bug.md).
+
+## Licence
+
+Apache-2.0; see [`LICENSE`](LICENSE). [`licenses/INDEX.md`](licenses/INDEX.md) lists every dependency licence; the texts sit beside it.

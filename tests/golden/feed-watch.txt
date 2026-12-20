@@ -1,0 +1,23 @@
+-- <time> key none -> cli (acquire)
+#n <time> cli flash_program 4 B @0x08000000 (raw)
+#n <time> hub erase 0 B / 1 B
+#n <time> hub erase 1 B / 1 B
+#n <time> hub program 0 B / 1 B
+#n <time> hub program 1 B / 1 B
+#n <time> hub verify 0 B / 1 B
+#n <time> hub verify 1 B / 1 B
+#n <time> hub ok <d> ms, 4 bytes written
+-- <time> hub state running
+-- <time> key cli -> none (release)
+#n <time> conn-<n> debug_read_memory 16 B @0x20000000
+#n <time> hub ok <d> ms, 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+#n <time> conn-<n> debug_read_memory 17 B @0x20000000
+#n <time> hub ok <d> ms
+-- <time> key none -> holder (acquire)
+-- <time> cli debug_halt refused no_controller: held by holder (explicit) since <since>
+-- <time> key holder -> cli (force: "bench reset")
+-- <time> key cli -> none (release)
+-- <time> key none -> cli (acquire)
+#n <time> cli session_detach
+#n <time> hub ok <d> ms
+-- <time> hub state detached

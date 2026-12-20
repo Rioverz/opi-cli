@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "result": {
+    "identity_confidence": "resolved",
+    "probe_rs_target": "STM32F072RB",
+    "provenance": "builtin",
+    "transport": "swd"
+  },
+  "schema": "opi-cli/1"
+}

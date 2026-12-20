@@ -1,0 +1,1081 @@
+{
+  "opi bp clear": {
+    "cases": [
+      "scripted worker, pinned-breakpoints scenario"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "ok": "boolean",
+        "operation_id": "number"
+      },
+      "schema": "string"
+    }
+  },
+  "opi bp set": {
+    "cases": [
+      "scripted worker, pinned-breakpoints scenario"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "ok": "boolean",
+        "operation_id": "number"
+      },
+      "schema": "string"
+    }
+  },
+  "opi commands": {
+    "cases": [
+      "the command tree"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "commands": [
+          {
+            "about": "string",
+            "command": "string"
+          }
+        ]
+      },
+      "schema": "string"
+    }
+  },
+  "opi completions": {
+    "cases": [
+      "bash"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "script": "string",
+        "shell": "string"
+      },
+      "schema": "string"
+    }
+  },
+  "opi control force": {
+    "cases": [
+      "another client holds control"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "forced": "boolean",
+        "in_flight": "null",
+        "previous_controller": {
+          "client_id": "string",
+          "connection_id": "number",
+          "kind": "string",
+          "role": "string"
+        },
+        "released": "boolean",
+        "session_id": "string"
+      },
+      "schema": "string"
+    }
+  },
+  "opi debug halt": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "ack": {
+          "ok": "boolean",
+          "operation_id": "number"
+        },
+        "run_state": "string",
+        "stop_reason": "string"
+      },
+      "schema": "string"
+    }
+  },
+  "opi debug reset": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "ack": {
+          "ok": "boolean",
+          "operation_id": "number"
+        },
+        "run_state": "string",
+        "stop_reason": "null"
+      },
+      "schema": "string"
+    }
+  },
+  "opi debug reset-halt": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "ack": {
+          "ok": "boolean",
+          "operation_id": "number"
+        },
+        "run_state": "string",
+        "stop_reason": "string"
+      },
+      "schema": "string"
+    }
+  },
+  "opi debug run": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "ack": {
+          "ok": "boolean",
+          "operation_id": "number"
+        },
+        "run_state": "string",
+        "stop_reason": "null"
+      },
+      "schema": "string"
+    }
+  },
+  "opi debug step": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "ack": {
+          "ok": "boolean",
+          "operation_id": "number"
+        },
+        "run_state": "string",
+        "stop_reason": "string"
+      },
+      "schema": "string"
+    }
+  },
+  "opi debug stop-reason": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "run_state": "string",
+        "session_id": "string",
+        "stop_reason": "string"
+      },
+      "schema": "string"
+    }
+  },
+  "opi diagnostics create": {
+    "cases": [
+      "one saved session file"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "bytes": "number",
+        "file": "string",
+        "not_collected": [
+          {
+            "count": "number",
+            "word": "string"
+          }
+        ]
+      },
+      "schema": "string"
+    }
+  },
+  "opi flash erase": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "affected_address": "null",
+        "affected_region": "string",
+        "bytes_written": "number",
+        "operation_id": "number",
+        "outcome": "string"
+      },
+      "schema": "string"
+    },
+    "lines": {
+      "flash.progress": {
+        "method": "string",
+        "params": {
+          "bytes_done": "number",
+          "event_seq": "number",
+          "operation_id": "number",
+          "session_id": "string",
+          "stage": "string",
+          "time_ms": "number",
+          "total_bytes": "number"
+        }
+      },
+      "session.operation": {
+        "method": "string",
+        "params": {
+          "duration_ms?": "number",
+          "event_seq": "number",
+          "operation": {
+            "kind": "string",
+            "operation_id": "number"
+          },
+          "origin": {
+            "client_id": "string",
+            "connection_id": "number",
+            "kind": "string"
+          },
+          "phase": "string",
+          "session_id": "string",
+          "summary": {
+            "bytes_written?": "number",
+            "outcome?": "string",
+            "region?": "string"
+          },
+          "time_ms": "number"
+        }
+      }
+    }
+  },
+  "opi flash program": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "affected_address": "number",
+        "affected_region": "string",
+        "bytes_written": "number",
+        "operation_id": "number",
+        "outcome": "string"
+      },
+      "schema": "string"
+    },
+    "lines": {
+      "flash.progress": {
+        "method": "string",
+        "params": {
+          "bytes_done": "number",
+          "event_seq": "number",
+          "operation_id": "number",
+          "session_id": "string",
+          "stage": "string",
+          "time_ms": "number",
+          "total_bytes": "number"
+        }
+      },
+      "session.operation": {
+        "method": "string",
+        "params": {
+          "duration_ms?": "number",
+          "event_seq": "number",
+          "operation": {
+            "kind": "string",
+            "operation_id": "number"
+          },
+          "origin": {
+            "client_id": "string",
+            "connection_id": "number",
+            "kind": "string"
+          },
+          "phase": "string",
+          "session_id": "string",
+          "summary": {
+            "base_address?": "number",
+            "bytes_written?": "number",
+            "format?": "string",
+            "image_bytes?": "number",
+            "outcome?": "string"
+          },
+          "time_ms": "number"
+        }
+      }
+    }
+  },
+  "opi gdb": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "controller": "null",
+        "detached_reason": "null",
+        "flash_step_ms": "number",
+        "gdb_address": "string",
+        "gdb_port_fallback": "boolean",
+        "observers": "number",
+        "probe": {
+          "connection_state": "string",
+          "kind": "string",
+          "selector": "string",
+          "serial": "string"
+        },
+        "run_state": "string",
+        "session_id": "string",
+        "stop_reason": "null",
+        "target": {
+          "identity_confidence": "string",
+          "probe_rs_target": "string",
+          "provenance": "string",
+          "transport": "string"
+        },
+        "target_epoch": "number"
+      },
+      "schema": "string"
+    }
+  },
+  "opi hub doctor": {
+    "cases": [
+      "scripted worker, no session"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "findings": [
+          {
+            "kind": "string",
+            "message": "string"
+          }
+        ],
+        "hub_key": {
+          "fingerprint": "null",
+          "key_file": "string"
+        }
+      },
+      "schema": "string"
+    }
+  },
+  "opi hub identity rotate": {
+    "cases": [
+      "no Hub running"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "fingerprint": "string"
+      },
+      "schema": "string"
+    }
+  },
+  "opi hub start": {
+    "cases": [
+      "--hub names a running Hub"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "api_version": "string",
+        "discovery_path": "string",
+        "endpoint": "string",
+        "hub_version": "string",
+        "log_dir": "string",
+        "pid": "number",
+        "started": "boolean",
+        "uptime_ms": "number"
+      },
+      "schema": "string"
+    }
+  },
+  "opi hub status": {
+    "cases": [
+      "scripted worker, no session"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "api_version": "string",
+        "discovery_path": "string",
+        "endpoint": "string",
+        "hub_version": "string",
+        "log_dir": "string",
+        "pid": "number",
+        "uptime_ms": "number"
+      },
+      "schema": "string"
+    }
+  },
+  "opi hub stop": {
+    "cases": [
+      "--hub names a running Hub, no session"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "endpoint": "string",
+        "sessions_closed": "number"
+      },
+      "schema": "string"
+    }
+  },
+  "opi hub trust": {
+    "cases": [
+      "the Hub's own fingerprint"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "fingerprint": "string",
+        "key_file": "string"
+      },
+      "schema": "string"
+    }
+  },
+  "opi log show": {
+    "cases": [
+      "saved session file"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "events": "number",
+        "file": "string",
+        "unreadable": "number"
+      },
+      "schema": "string"
+    },
+    "lines": {
+      "log.gap": {
+        "method": "string",
+        "params": {
+          "count": "number",
+          "from_event_seq": "number",
+          "session_id": "string",
+          "time_ms": "number",
+          "to_event_seq": "number"
+        }
+      },
+      "log.read": {
+        "method": "string",
+        "params": {
+          "duration_ms": "number",
+          "event_seq": "number",
+          "operation_id": "number",
+          "origin": {
+            "client_id": "null|string",
+            "connection_id": "number",
+            "kind": "string"
+          },
+          "result_event_seq": "number",
+          "session_id": "string",
+          "summary": {
+            "access_width?": "number",
+            "address": "number",
+            "data?": "string",
+            "length": "number"
+          },
+          "time_ms": "number"
+        }
+      },
+      "log.read_repeated": {
+        "method": "string",
+        "params": {
+          "count": "number",
+          "from_event_seq": "number",
+          "last_time_ms": "number",
+          "session_id": "string",
+          "summary": {
+            "access_width": "number",
+            "address": "number",
+            "length": "number"
+          },
+          "time_ms": "number",
+          "to_event_seq": "number"
+        }
+      },
+      "log.segment": {
+        "method": "string",
+        "params": {
+          "first_event_seq": "number",
+          "probe": {
+            "connection_state": "string",
+            "kind": "string",
+            "selector": "string",
+            "serial": "string"
+          },
+          "session_id": "string",
+          "target": {
+            "probe_rs_target": "string",
+            "provenance": "string",
+            "transport": "string"
+          },
+          "values": "boolean"
+        }
+      }
+    }
+  },
+  "opi mem read": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "address": "number",
+        "data": "string",
+        "truncated": "boolean"
+      },
+      "schema": "string"
+    }
+  },
+  "opi mem write": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "ok": "boolean",
+        "operation_id": "number"
+      },
+      "schema": "string"
+    }
+  },
+  "opi probe list": {
+    "cases": [
+      "scripted worker, one probe"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "probes": [
+          {
+            "board_revision": "null",
+            "capabilities": [
+              "string"
+            ],
+            "connection_state": "string",
+            "firmware_version": "string",
+            "kind": "string",
+            "selector": "string",
+            "serial": "string",
+            "target_voltage_mv": "null"
+          }
+        ]
+      },
+      "schema": "string"
+    }
+  },
+  "opi probe vtref": {
+    "cases": [
+      "scripted probe, not measured"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "target_voltage_mv": "null"
+      },
+      "schema": "string"
+    }
+  },
+  "opi reg list": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "registers": [
+          {
+            "available": "boolean",
+            "name": "string",
+            "value": "number"
+          }
+        ]
+      },
+      "schema": "string"
+    }
+  },
+  "opi reg read": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "available": "boolean",
+        "name": "string",
+        "value": "number"
+      },
+      "schema": "string"
+    }
+  },
+  "opi reg write": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "ok": "boolean",
+        "operation_id": "number"
+      },
+      "schema": "string"
+    }
+  },
+  "opi rtt": {
+    "cases": [
+      "scripted RTT text, then the session closes",
+      "a Hub stop cuts a read",
+      "a refused write stops the input, then the session closes"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "cause?": "string",
+        "ended": "string",
+        "lost": "number",
+        "next": "null|number"
+      },
+      "schema": "string"
+    },
+    "lines": {
+      "opi-cli.input_stopped": {
+        "method": "string",
+        "params": {
+          "message": "string",
+          "name": "string"
+        }
+      },
+      "{channel,offset,text}": {
+        "channel": "number",
+        "offset": "number",
+        "text": "string"
+      }
+    }
+  },
+  "opi session attach": {
+    "cases": [
+      "scripted probe, target named"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "operation_id": "number",
+        "status": {
+          "controller": {
+            "client_id": "string",
+            "connection_id": "number",
+            "kind": "string",
+            "role": "string"
+          },
+          "detached_reason": "null",
+          "flash_step_ms": "number",
+          "gdb_address": "string",
+          "gdb_port_fallback": "boolean",
+          "observers": "number",
+          "probe": {
+            "connection_state": "string",
+            "kind": "string",
+            "selector": "string",
+            "serial": "string"
+          },
+          "run_state": "string",
+          "session_id": "string",
+          "stop_reason": "null",
+          "target": {
+            "identity_confidence": "string",
+            "probe_rs_target": "string",
+            "provenance": "string",
+            "transport": "string"
+          },
+          "target_epoch": "number"
+        }
+      },
+      "schema": "string"
+    }
+  },
+  "opi session capabilities": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "attach_under_reset": "boolean",
+        "debug": "boolean",
+        "flash": "boolean",
+        "hardware_breakpoint_count": "number",
+        "hardware_breakpoints": "boolean",
+        "jtag": "boolean",
+        "max_memory_block_bytes": "number",
+        "software_breakpoints": "boolean",
+        "swd": "boolean",
+        "trace": "boolean",
+        "watchpoint_count": "number",
+        "watchpoints": "boolean"
+      },
+      "schema": "string"
+    }
+  },
+  "opi session detach": {
+    "cases": [
+      "fake Hub, released halted"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "initial_state": "string",
+        "ok": "boolean",
+        "operation_id": "number",
+        "outcome": "string",
+        "resulting_state": "string",
+        "target_state_uncertain": "boolean"
+      },
+      "schema": "string"
+    }
+  },
+  "opi session list": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "sessions": [
+          {
+            "controller": "null",
+            "detached_reason": "null",
+            "flash_step_ms": "number",
+            "gdb_address": "string",
+            "gdb_port_fallback": "boolean",
+            "observers": "number",
+            "probe": {
+              "connection_state": "string",
+              "kind": "string",
+              "selector": "string",
+              "serial": "string"
+            },
+            "run_state": "string",
+            "session_id": "string",
+            "stop_reason": "null",
+            "target": {
+              "identity_confidence": "string",
+              "probe_rs_target": "string",
+              "provenance": "string",
+              "transport": "string"
+            },
+            "target_epoch": "number"
+          }
+        ]
+      },
+      "schema": "string"
+    }
+  },
+  "opi session status": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "controller": "null",
+        "detached_reason": "null",
+        "flash_step_ms": "number",
+        "gdb_address": "string",
+        "gdb_port_fallback": "boolean",
+        "observers": "number",
+        "probe": {
+          "connection_state": "string",
+          "kind": "string",
+          "selector": "string",
+          "serial": "string"
+        },
+        "run_state": "string",
+        "session_id": "string",
+        "stop_reason": "null",
+        "target": {
+          "identity_confidence": "string",
+          "probe_rs_target": "string",
+          "provenance": "string",
+          "transport": "string"
+        },
+        "target_epoch": "number"
+      },
+      "schema": "string"
+    }
+  },
+  "opi session watch": {
+    "cases": [
+      "one session halted, then detached",
+      "the Hub stops while it watches"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "cause?": "string",
+        "ended": "string",
+        "events": "number"
+      },
+      "schema": "string"
+    },
+    "lines": {
+      "hub.stopping": {
+        "method": "string",
+        "params": {
+          "sessions": [],
+          "stop": {
+            "authority": "string",
+            "caller": {
+              "connection_id": "number",
+              "kind": "string"
+            },
+            "forced": "boolean"
+          }
+        }
+      },
+      "session.control_changed": {
+        "method": "string",
+        "params": {
+          "event_seq": "number",
+          "from": {
+            "one of": [
+              "null",
+              {
+                "client_id": "string",
+                "connection_id": "number",
+                "kind": "string",
+                "role": "string"
+              }
+            ]
+          },
+          "how": "string",
+          "reason": "null",
+          "session_id": "string",
+          "time_ms": "number",
+          "to": {
+            "one of": [
+              "null",
+              {
+                "client_id": "string",
+                "connection_id": "number",
+                "kind": "string",
+                "role": "string"
+              }
+            ]
+          }
+        }
+      },
+      "session.operation": {
+        "method": "string",
+        "params": {
+          "duration_ms?": "number",
+          "event_seq": "number",
+          "operation": {
+            "kind": "string",
+            "operation_id": "number"
+          },
+          "origin": {
+            "client_id": "string",
+            "connection_id": "number",
+            "kind": "string"
+          },
+          "phase": "string",
+          "session_id": "string",
+          "summary?": {
+            "stop_reason": "string"
+          },
+          "time_ms": "number"
+        }
+      },
+      "session.state_changed": {
+        "method": "string",
+        "params": {
+          "event_seq": "number",
+          "session_id": "string",
+          "status": {
+            "controller": {
+              "one of": [
+                "null",
+                {
+                  "client_id": "string",
+                  "connection_id": "number",
+                  "kind": "string",
+                  "role": "string"
+                }
+              ]
+            },
+            "detached_reason": "null",
+            "flash_step_ms": "number",
+            "gdb_address": "null|string",
+            "gdb_port_fallback": "boolean",
+            "observers": "number",
+            "probe": {
+              "connection_state": "string",
+              "kind": "string",
+              "selector": "string",
+              "serial": "string"
+            },
+            "run_state": "string",
+            "session_id": "string",
+            "stop_reason": "null|string",
+            "target": {
+              "identity_confidence": "string",
+              "probe_rs_target": "string",
+              "provenance": "string",
+              "transport": "string"
+            },
+            "target_epoch": "number"
+          },
+          "time_ms": "number"
+        }
+      },
+      "{snapshot}": {
+        "snapshot": {
+          "event_seq": "number",
+          "generated_at_ms": "number",
+          "sessions": [
+            {
+              "capabilities": {
+                "attach_under_reset": "boolean",
+                "debug": "boolean",
+                "flash": "boolean",
+                "hardware_breakpoint_count": "number",
+                "hardware_breakpoints": "boolean",
+                "jtag": "boolean",
+                "max_memory_block_bytes": "number",
+                "software_breakpoints": "boolean",
+                "swd": "boolean",
+                "trace": "boolean",
+                "watchpoint_count": "number",
+                "watchpoints": "boolean"
+              },
+              "status": {
+                "controller": "null",
+                "detached_reason": "null",
+                "flash_step_ms": "number",
+                "gdb_address": "string",
+                "gdb_port_fallback": "boolean",
+                "observers": "number",
+                "probe": {
+                  "connection_state": "string",
+                  "kind": "string",
+                  "selector": "string",
+                  "serial": "string"
+                },
+                "run_state": "string",
+                "session_id": "string",
+                "stop_reason": "null",
+                "target": {
+                  "identity_confidence": "string",
+                  "probe_rs_target": "string",
+                  "provenance": "string",
+                  "transport": "string"
+                },
+                "target_epoch": "number"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "opi sym find": {
+    "cases": [
+      "ELF with one symbol"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "symbols": [
+          {
+            "address": "number",
+            "kind": "string",
+            "name": "string",
+            "size": "number"
+          }
+        ]
+      },
+      "schema": "string"
+    }
+  },
+  "opi target list": {
+    "cases": [
+      "pinned catalog"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "targets": [
+          {
+            "family": "string",
+            "provenance": "string",
+            "target": "string"
+          }
+        ]
+      },
+      "schema": "string"
+    }
+  },
+  "opi target resolve": {
+    "cases": [
+      "scripted probe"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "identity_confidence": "string",
+        "probe_rs_target": "string",
+        "provenance": "string",
+        "transport": "string"
+      },
+      "schema": "string"
+    }
+  },
+  "opi target search": {
+    "cases": [
+      "pinned catalog"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "targets": [
+          {
+            "family": "string",
+            "provenance": "string",
+            "target": "string"
+          }
+        ]
+      },
+      "schema": "string"
+    }
+  },
+  "opi wp clear": {
+    "cases": [
+      "scripted worker, pinned-comparators scenario"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "ok": "boolean",
+        "operation_id": "number"
+      },
+      "schema": "string"
+    }
+  },
+  "opi wp set": {
+    "cases": [
+      "scripted worker, pinned-comparators scenario"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "ok": "boolean",
+        "operation_id": "number"
+      },
+      "schema": "string"
+    }
+  }
+}

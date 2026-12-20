@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "result": {
+    "findings": [
+      {
+        "kind": "no_device",
+        "message": "No debug probe is connected."
+      }
+    ],
+    "hub_key": {
+      "fingerprint": null,
+      "key_file": "<key file>"
+    }
+  },
+  "schema": "opi-cli/1"
+}

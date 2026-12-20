@@ -1,0 +1,58 @@
+{
+  "ok": true,
+  "result": {
+    "targets": [
+      {
+        "family": "PY32F0 Series",
+        "provenance": "builtin",
+        "target": "PY32F072x6"
+      },
+      {
+        "family": "PY32F0 Series",
+        "provenance": "builtin",
+        "target": "PY32F072x8"
+      },
+      {
+        "family": "PY32F0 Series",
+        "provenance": "builtin",
+        "target": "PY32F072x9"
+      },
+      {
+        "family": "PY32F0 Series",
+        "provenance": "builtin",
+        "target": "PY32F072xB"
+      },
+      {
+        "family": "STM32F0 Series",
+        "provenance": "builtin",
+        "target": "STM32F072C8"
+      },
+      {
+        "family": "STM32F0 Series",
+        "provenance": "builtin",
+        "target": "STM32F072CB"
+      },
+      {
+        "family": "STM32F0 Series",
+        "provenance": "builtin",
+        "target": "STM32F072R8"
+      },
+      {
+        "family": "STM32F0 Series",
+        "provenance": "builtin",
+        "target": "STM32F072RB"
+      },
+      {
+        "family": "STM32F0 Series",
+        "provenance": "builtin",
+        "target": "STM32F072V8"
+      },
+      {
+        "family": "STM32F0 Series",
+        "provenance": "builtin",
+        "target": "STM32F072VB"
+      }
+    ]
+  },
+  "schema": "opi-cli/1"
+}

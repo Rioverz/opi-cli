@@ -1,0 +1,131 @@
+[
+  {
+    "method": "session.operation",
+    "params": {
+      "event_seq": 0,
+      "operation": {
+        "kind": "flash.program",
+        "operation_id": 0
+      },
+      "origin": {
+        "client_id": "<client>",
+        "connection_id": 0,
+        "kind": "rpc"
+      },
+      "phase": "issued",
+      "session_id": "sess-<id>",
+      "summary": {
+        "base_address": 134217728,
+        "format": "raw",
+        "image_bytes": 4
+      },
+      "time_ms": 0
+    }
+  },
+  {
+    "method": "flash.progress",
+    "params": {
+      "bytes_done": 0,
+      "event_seq": 0,
+      "operation_id": 0,
+      "session_id": "sess-<id>",
+      "stage": "erase",
+      "time_ms": 0,
+      "total_bytes": 1
+    }
+  },
+  {
+    "method": "flash.progress",
+    "params": {
+      "bytes_done": 1,
+      "event_seq": 0,
+      "operation_id": 0,
+      "session_id": "sess-<id>",
+      "stage": "erase",
+      "time_ms": 0,
+      "total_bytes": 1
+    }
+  },
+  {
+    "method": "flash.progress",
+    "params": {
+      "bytes_done": 0,
+      "event_seq": 0,
+      "operation_id": 0,
+      "session_id": "sess-<id>",
+      "stage": "program",
+      "time_ms": 0,
+      "total_bytes": 1
+    }
+  },
+  {
+    "method": "flash.progress",
+    "params": {
+      "bytes_done": 1,
+      "event_seq": 0,
+      "operation_id": 0,
+      "session_id": "sess-<id>",
+      "stage": "program",
+      "time_ms": 0,
+      "total_bytes": 1
+    }
+  },
+  {
+    "method": "flash.progress",
+    "params": {
+      "bytes_done": 0,
+      "event_seq": 0,
+      "operation_id": 0,
+      "session_id": "sess-<id>",
+      "stage": "verify",
+      "time_ms": 0,
+      "total_bytes": 1
+    }
+  },
+  {
+    "method": "flash.progress",
+    "params": {
+      "bytes_done": 1,
+      "event_seq": 0,
+      "operation_id": 0,
+      "session_id": "sess-<id>",
+      "stage": "verify",
+      "time_ms": 0,
+      "total_bytes": 1
+    }
+  },
+  {
+    "method": "session.operation",
+    "params": {
+      "duration_ms": 0,
+      "event_seq": 0,
+      "operation": {
+        "kind": "flash.program",
+        "operation_id": 0
+      },
+      "origin": {
+        "client_id": "<client>",
+        "connection_id": 0,
+        "kind": "rpc"
+      },
+      "phase": "result",
+      "session_id": "sess-<id>",
+      "summary": {
+        "bytes_written": 4,
+        "outcome": "verified"
+      },
+      "time_ms": 0
+    }
+  },
+  {
+    "ok": true,
+    "result": {
+      "affected_address": 134217728,
+      "affected_region": "main",
+      "bytes_written": 4,
+      "operation_id": 0,
+      "outcome": "verified"
+    },
+    "schema": "opi-cli/1"
+  }
+]

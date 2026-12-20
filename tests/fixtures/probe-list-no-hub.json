@@ -1,0 +1,15 @@
+{
+  "error": {
+    "action": null,
+    "code": null,
+    "data": null,
+    "detail": null,
+    "message": "no opi-hub is running, and none can be started: no opi-hub next to the opi executable or on PATH",
+    "name": "hub_program_not_found",
+    "origin": null,
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "ok": false,
+  "schema": "opi-cli/1"
+}

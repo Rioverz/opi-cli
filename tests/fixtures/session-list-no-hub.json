@@ -1,0 +1,15 @@
+{
+  "error": {
+    "action": null,
+    "code": null,
+    "data": null,
+    "detail": null,
+    "message": "no opi-hub is running: `opi hub start` starts one, or name one with --hub or OPI_HUB_URL",
+    "name": "hub_not_running",
+    "origin": null,
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "ok": false,
+  "schema": "opi-cli/1"
+}

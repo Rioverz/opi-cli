@@ -1,0 +1,20 @@
+{
+  "error": {
+    "action": "fix_request",
+    "code": -32012,
+    "data": {
+      "action": "fix_request",
+      "code": "probe_in_session",
+      "origin": "hub",
+      "target_state_uncertain": false
+    },
+    "detail": null,
+    "message": "probe already has an authoritative session; scripted-probe already has session sess-<id>: STM32F072RB on scripted-probe, halted, controller gdb-user",
+    "name": "invalid_state",
+    "origin": "hub",
+    "reason": "probe_in_session",
+    "target_state_uncertain": false
+  },
+  "ok": false,
+  "schema": "opi-cli/1"
+}

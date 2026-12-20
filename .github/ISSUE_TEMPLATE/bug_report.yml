@@ -1,0 +1,40 @@
+name: Bug report
+description: Something in opi-cli does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not attach `hub.log` or session files unless a maintainer asks for them. Never attach the key files (`operator.token`, `access.key`, `hub-identity.key`) or any folder or archive that holds them. The page `docs/report-a-bug.md` in this repository says what the report file holds and what to check before you save it.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What you ran and what happened
+      description: The command, and what you saw instead of what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: report-file
+    attributes:
+      label: Report file
+      description: |
+        Run `opi diagnostics create --output opi-report.json`, read what it shows, and answer y to save it. Then attach `opi-report.json` to this issue.
+  - type: textarea
+    id: fault-before-session
+    attributes:
+      label: Fault before any session
+      description: |
+        Only if opi-cli stopped before a session started, for example no probe found, a permission fault, or an opi-hub that will not start. Paste the output of `opi hub doctor --json` and of the failing command with `--json`.
+  - type: input
+    id: version
+    attributes:
+      label: opi-cli version
+    validations:
+      required: true
+  - type: dropdown
+    id: host-os
+    attributes:
+      label: Host operating system
+      options:
+        - Linux x86_64
+        - Other (not supported in 0.9.0)

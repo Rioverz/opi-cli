@@ -1,0 +1,45 @@
+{
+  "names": {
+    "OPI_HUB_URL": {
+      "meaning": "the Hub's WebSocket URL when --hub is not given; names one Hub and never starts one",
+      "test": "an_override_never_starts_a_hub_and_a_dead_one_exits_3"
+    },
+    "OPI_CLIENT_ID": {
+      "meaning": "the --client-id default, before the user name",
+      "test": "the_client_id_is_name_then_opi_client_id_then_the_user_then_opi_cli"
+    },
+    "OPI_HUB_DATA_DIR": {
+      "meaning": "the Hub's data folder: its run files, its logs and opi-cli.json",
+      "test": "the_hub_data_dir_is_the_run_dir_and_its_logs_folder"
+    },
+    "USERNAME": {
+      "meaning": "the user name, the --client-id default after OPI_CLIENT_ID; read before USER",
+      "reason": "no test sets both: Windows sets USERNAME and Unix sets USER; the user name as the default is proven, with whichever of the two the platform sets, by attach_opens_a_session_that_stays_open_and_list_status_detach_see_and_close_it"
+    },
+    "USER": {
+      "meaning": "the user name when USERNAME is not set",
+      "test": "attach_opens_a_session_that_stays_open_and_list_status_detach_see_and_close_it"
+    },
+    "opi-cli.json": {
+      "meaning": "the serial of the probe last picked, in the Hub state folder; delete it to forget",
+      "test": "a_probe_named_once_is_remembered_across_a_hub_restart_and_named_not_guessed_by_scripts"
+    },
+    "OPI_HUB_KEY_FILE": {
+      "meaning": "a copy of a Hub's access.key; with --hub or OPI_HUB_URL, the key that Hub must prove",
+      "test": "the_dial_picks_key_file_then_override_then_discovery"
+    },
+    "XDG_STATE_HOME": {
+      "meaning": "on Linux, the account state folder, which holds the Hub keys `opi hub trust` saved; also read by the Hub's folder rule",
+      "test": "trust_saves_the_pin_and_a_later_command_uses_it"
+    },
+    "LOCALAPPDATA": {
+      "meaning": "on Windows, the account state folder, which holds the Hub keys `opi hub trust` saved; also read by the Hub's folder rule",
+      "test": "trust_saves_the_pin_and_a_later_command_uses_it"
+    }
+  },
+  "out": {
+    "PATH": "the platform's program search, where a start looks for opi-hub",
+    "HOME": "read by the Hub's folder rule, not a name opi-cli defines",
+    "XDG_RUNTIME_DIR": "read by the Hub's folder rule, not a name opi-cli defines"
+  }
+}

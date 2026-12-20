@@ -1,0 +1,19 @@
+{
+  "error": {
+    "action": "stop",
+    "code": -32603,
+    "data": {
+      "action": "stop",
+      "code": "internal_error",
+      "target_state_uncertain": false
+    },
+    "detail": null,
+    "message": "the status cannot be read",
+    "name": "internal_error",
+    "origin": null,
+    "reason": "internal_error",
+    "target_state_uncertain": false
+  },
+  "ok": false,
+  "schema": "opi-cli/1"
+}

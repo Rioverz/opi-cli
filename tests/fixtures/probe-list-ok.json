@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "result": {
+    "probes": [
+      {
+        "board_revision": null,
+        "capabilities": [
+          "cmsis-dap"
+        ],
+        "connection_state": "available",
+        "firmware_version": "scripted",
+        "kind": "cmsis_dap",
+        "selector": "scripted-probe",
+        "serial": "SCRIPTED",
+        "target_voltage_mv": null
+      }
+    ]
+  },
+  "schema": "opi-cli/1"
+}
