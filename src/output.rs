@@ -234,13 +234,20 @@ impl Failure {
         )
     }
 
-    /// Started hub exited before answering
-    pub fn hub_exited(status: &str, log_dir: &Path) -> Self {
+    /// Started hub exited before answering, with what this start wrote
+    pub fn hub_exited(status: &str, log_dir: &Path, output: &str) -> Self {
+        let last = output_tail(output)
+            .map(|tail| {
+                // A cut line keeps its "...", other text ends in one period
+                let end = if tail.ends_with('.') { "" } else { "." };
+                format!(" Its last output: {tail}{end}")
+            })
+            .unwrap_or_default();
         Self::own(
             Exit::Hub,
             OwnName::HubExited,
             format!(
-                "opi-hub exited ({status}) before it answered. Its log: {}",
+                "opi-hub exited ({status}) before it answered.{last} Its log: {}",
                 hub_logs(log_dir)
             ),
         )
@@ -814,6 +821,32 @@ fn hub_state(endpoint: &str, state: &str, log_dir: &Path) -> String {
         "opi-hub at {endpoint} {state}. Its log: {}",
         hub_logs(log_dir)
     )
+}
+
+/// Most lines of hub output a failure message shows
+const OUTPUT_TAIL_LINES: usize = 3;
+
+/// Most characters of one hub output line a failure message shows
+const OUTPUT_LINE_CHARS: usize = 200;
+
+/// Last non-empty lines of hub output on one line, None when all blank
+///
+/// Each line is cut to `OUTPUT_LINE_CHARS`, a cut line ends in "..."
+pub(crate) fn output_tail(output: &str) -> Option<String> {
+    let lines: Vec<&str> = output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let first = lines.len().saturating_sub(OUTPUT_TAIL_LINES);
+    let shown: Vec<String> = lines[first..]
+        .iter()
+        .map(|line| match line.char_indices().nth(OUTPUT_LINE_CHARS) {
+            Some((cut, _)) => format!("{}...", &line[..cut]),
+            None => (*line).to_owned(),
+        })
+        .collect();
+    (!shown.is_empty()).then(|| shown.join("; "))
 }
 
 /// opi-hub logs, own log and started hub output

@@ -10,14 +10,14 @@ use clap::Parser;
 use opi_client::ClientError;
 use opi_protocol::{
     DiscoveryRecord, ErrorAction, ErrorCode, ErrorOrigin, ErrorReason, FlashRegion, ForceApproval,
-    HubBounds, Lenient, RpcErrorData, RunState,
+    HUB_LOG_FILE, HubBounds, Lenient, RpcErrorData, RunState,
 };
 
 use crate::confirm::{Confirm, Decision, ask_line, is_yes};
 use crate::control::force_approval;
 use crate::exit_codes::{self, Exit, TABLE};
 use crate::life::{self, HUB_OUTPUT_LOG, ProcessInfo, START_TIME_SLACK, same_hub};
-use crate::output::{Failure, OwnName, UNCERTAIN_WARNING, WARNING_PREFIX, error_name};
+use crate::output::{Failure, OwnName, UNCERTAIN_WARNING, WARNING_PREFIX, error_name, output_tail};
 use crate::remember::{FileError, Picking};
 use crate::session::{Choice, choose, number_question, pick_number};
 use crate::{Environment, FALLBACK_CLIENT_ID, client_id, commands, number, override_url};
@@ -809,7 +809,7 @@ fn every_failure_to_get_a_hub_exits_3_and_a_start_failure_names_the_log() {
         Failure::hub_program_not_found(),
         Failure::cannot_start(Path::new("C:/bin/opi-hub.exe"), &io),
         Failure::still_starting(log_dir),
-        Failure::hub_exited("exit code: 1", log_dir),
+        Failure::hub_exited("exit code: 1", log_dir, ""),
         Failure::still_running("ws://127.0.0.1:8391", log_dir, life::hub_stop_wait()),
         Failure::record_left("ws://127.0.0.1:8391", log_dir, life::hub_stop_wait()),
         Failure::kill_not_sent("ws://127.0.0.1:8391", 7, log_dir),
@@ -820,7 +820,7 @@ fn every_failure_to_get_a_hub_exits_3_and_a_start_failure_names_the_log() {
     }
     for failure in [
         Failure::still_starting(log_dir),
-        Failure::hub_exited("exit code: 1", log_dir),
+        Failure::hub_exited("exit code: 1", log_dir, ""),
         Failure::still_running("ws://127.0.0.1:8391", log_dir, life::HUB_KILL_WAIT),
         Failure::record_left("ws://127.0.0.1:8391", log_dir, life::hub_stop_wait()),
         Failure::kill_not_sent("ws://127.0.0.1:8391", 7, log_dir),
@@ -833,6 +833,74 @@ fn every_failure_to_get_a_hub_exits_3_and_a_start_failure_names_the_log() {
             .message
             .contains("still starting")
     );
+}
+
+#[test]
+fn a_hub_that_exits_before_it_answers_shows_its_last_output_lines() {
+    let log_dir = Path::new("C:/hub-data/logs");
+    let cause = "opi-hub: target catalog did not load: C:/hub-data/catalog-lock.json: missing";
+    let failure = Failure::hub_exited(
+        "exit code: 1",
+        log_dir,
+        &format!("opi-hub: warning: first\r\n{cause}\r\n\r\n  \n"),
+    );
+    assert_eq!(
+        failure.message,
+        format!(
+            "opi-hub exited (exit code: 1) before it answered. Its last output: \
+             opi-hub: warning: first; {cause}. Its log: {} and {}",
+            log_dir.join(HUB_LOG_FILE).display(),
+            log_dir.join(HUB_OUTPUT_LOG).display()
+        )
+    );
+    // A cut last line keeps its marker in the message
+    let long = Failure::hub_exited("exit code: 1", log_dir, &"x".repeat(300));
+    assert!(
+        long.message
+            .contains(&format!("{}... Its log: ", "x".repeat(200))),
+        "{}",
+        long.message
+    );
+    // No output, the message is as before
+    for output in ["", " \n\r\n"] {
+        let silent = Failure::hub_exited("exit code: 1", log_dir, output);
+        assert!(
+            silent
+                .message
+                .starts_with("opi-hub exited (exit code: 1) before it answered. Its log: "),
+            "{}",
+            silent.message
+        );
+    }
+}
+
+#[test]
+fn hub_output_shown_is_the_last_three_lines_each_cut_to_200_characters() {
+    let long = "é".repeat(250);
+    let tail = output_tail(&format!("one\ntwo\nthree\n{long}\n")).unwrap();
+    assert_eq!(tail, format!("two; three; {}...", "é".repeat(200)));
+    assert_eq!(output_tail("only.\n").as_deref(), Some("only."));
+    assert_eq!(output_tail("\n \r\n"), None);
+}
+
+#[test]
+fn hub_output_read_back_is_only_what_was_written_after_the_offset() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(HUB_OUTPUT_LOG);
+    std::fs::write(&path, "opi-hub: old failure\n").unwrap();
+    let offset = std::fs::metadata(&path).unwrap().len();
+    assert_eq!(life::output_since(&path, offset), "");
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap();
+    std::io::Write::write_all(&mut file, b"opi-hub: new failure\n").unwrap();
+    assert_eq!(life::output_since(&path, offset), "opi-hub: new failure\n");
+    // Past the byte bound the cut first line is dropped
+    let big = format!("{}\nopi-hub: last\n", "x".repeat(8192));
+    std::fs::write(&path, &big).unwrap();
+    assert_eq!(life::output_since(&path, 0), "opi-hub: last\n");
+    assert_eq!(life::output_since(&dir.path().join("missing.log"), 0), "");
 }
 
 #[test]

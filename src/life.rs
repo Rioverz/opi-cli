@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
@@ -40,6 +40,9 @@ pub const START_LOCK_FILE: &str = "opi-cli-start.lock";
 const POLL: Duration = Duration::from_millis(100);
 /// Variable the hub's Linux run folder rule reads first
 const RUNTIME_DIR_VARIABLE: &str = "XDG_RUNTIME_DIR";
+
+/// Most bytes of hub output read back when a started hub exits
+const OUTPUT_TAIL_BYTES: u64 = 4096;
 
 /// The hub start flag, spelled as the opi-hub argument parse has it
 pub(crate) const UNATTENDED_TAKEOVER_FLAG: &str = "--allow-unattended-takeover";
@@ -393,6 +396,9 @@ async fn start_hub(
     if let Some((client, record)) = discovered(&paths, options, unanswered).await? {
         return Ok(found(client, record, paths, false));
     }
+    // Output log is appended to, so read back only what this start wrote
+    let output_log = paths.log_dir.join(HUB_OUTPUT_LOG);
+    let output_start = std::fs::metadata(&output_log).map_or(0, |metadata| metadata.len());
     let mut child = spawn(&program, &paths, &environment.vars, flags)
         .map_err(|error| Failure::cannot_start(&program, &error))?;
     loop {
@@ -406,7 +412,11 @@ async fn start_hub(
             if let Some((client, record)) = discovered(&paths, options, None).await? {
                 return Ok(found(client, record, paths, false));
             }
-            return Err(Failure::hub_exited(&status.to_string(), &paths.log_dir));
+            return Err(Failure::hub_exited(
+                &status.to_string(),
+                &paths.log_dir,
+                &output_since(&output_log, output_start),
+            ));
         }
         if Instant::now() >= deadline {
             // Leave child running so next command finds opi-hub
@@ -414,6 +424,29 @@ async fn start_hub(
         }
         tokio::time::sleep(POLL).await;
     }
+}
+
+/// End of a file from an offset, at most `OUTPUT_TAIL_BYTES`
+///
+/// Empty when the file cannot be read; the first line of a cut window is
+/// dropped, bytes that are not UTF-8 are replaced
+pub(crate) fn output_since(path: &Path, offset: u64) -> String {
+    let read = || -> io::Result<String> {
+        let mut file = File::open(path)?;
+        let length = file.metadata()?.len();
+        let start = offset.max(length.saturating_sub(OUTPUT_TAIL_BYTES));
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::new();
+        file.take(OUTPUT_TAIL_BYTES).read_to_end(&mut bytes)?;
+        let text = String::from_utf8_lossy(&bytes);
+        Ok(if start > offset {
+            text.split_once('\n')
+                .map_or_else(String::new, |(_, rest)| rest.to_owned())
+        } else {
+            text.into_owned()
+        })
+    };
+    read().unwrap_or_default()
 }
 
 fn found(client: Client, record: DiscoveryRecord, paths: HubPaths, started: bool) -> Connected {

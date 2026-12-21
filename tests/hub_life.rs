@@ -598,6 +598,21 @@ fn a_hub_that_exits_before_it_answers_exits_3_and_its_output_is_in_the_log() {
     );
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(text.contains("the catalog does not load"), "{text}");
+    // Cause shown in the message itself
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("Its last output: "),
+        "{error}"
+    );
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("the catalog does not load"),
+        "{error}"
+    );
 }
 
 #[test]
