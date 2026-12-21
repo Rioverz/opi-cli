@@ -20,8 +20,11 @@ opi-cli picks the hub in this order:
 2. `OPI_HUB_URL`
 3. the hub named in the discovery file, `endpoint.json` in the hub's run directory
 
-The run directory is `OPI_HUB_DATA_DIR` when set, else `%LOCALAPPDATA%\OPI\Hub` on Windows. That is the hub's own
-rule, and opi-cli follows it.
+The run directory is `OPI_HUB_DATA_DIR` when set, else `%LOCALAPPDATA%\OPI\Hub` on Windows. On Linux it is
+`$XDG_RUNTIME_DIR/opi-hub`, or `$XDG_STATE_HOME/opi-hub/run` (`~/.local/state/opi-hub/run`) when `XDG_RUNTIME_DIR`
+is unset or empty. That is the hub's own rule, and opi-cli follows it. When `XDG_RUNTIME_DIR` is set and no hub answers
+in its folder, opi-cli also looks in the second folder, where a hub started from a cron job or a system service records
+itself.
 
 A blank `--hub` is a usage error (exit 2). A blank `OPI_HUB_URL` counts as unset.
 

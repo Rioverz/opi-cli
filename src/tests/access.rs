@@ -148,6 +148,51 @@ fn the_hub_paths_follow_the_host_rule_of_seam_1() {
 }
 
 #[test]
+fn the_run_folders_add_the_folder_of_a_hub_started_without_the_runtime_variable() {
+    let folders = |extra: &[(&str, &str)]| {
+        let vars = account_vars(extra);
+        life::run_folders(&Environment {
+            vars,
+            ..Environment::default()
+        })
+        .unwrap()
+    };
+    let (primary, fallback) = folders(&[]);
+    let mut vars = account_vars(&[]);
+    assert_eq!(
+        primary,
+        life::hub_paths(&Environment {
+            vars: vars.clone(),
+            ..Environment::default()
+        })
+        .unwrap()
+    );
+    vars.remove("XDG_RUNTIME_DIR");
+    let without = life::hub_paths(&Environment {
+        vars,
+        ..Environment::default()
+    })
+    .unwrap();
+    if cfg!(target_os = "linux") {
+        assert!(
+            primary.run_dir.ends_with("run/user/1000/opi-hub"),
+            "{primary:?}"
+        );
+        assert!(
+            without.run_dir.ends_with(".local/state/opi-hub/run"),
+            "{without:?}"
+        );
+        assert_eq!(fallback, Some(without.clone()));
+    } else {
+        // Windows folders never read the variable
+        assert_eq!(fallback, None);
+    }
+    // Empty counts as unset, a data dir is the one folder
+    assert_eq!(folders(&[("XDG_RUNTIME_DIR", "")]), (without, None));
+    assert_eq!(folders(&[("OPI_HUB_DATA_DIR", "/data/hub")]).1, None);
+}
+
+#[test]
 fn only_an_access_error_fails_the_hub_check() {
     let hub = ClientError::Hub {
         code: ErrorCode::InternalError,

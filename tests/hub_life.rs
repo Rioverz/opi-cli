@@ -1560,3 +1560,115 @@ fn a_watch_on_another_connection_prints_the_stop_and_ends_hub_stopped() {
         "{last}"
     );
 }
+
+/// Install with the account folder rule, no data dir: (install, runtime folder)
+///
+/// A hub started with `XDG_RUNTIME_DIR` empty records in `<state>/opi-hub/run`
+#[cfg(target_os = "linux")]
+fn account_install() -> (Install, PathBuf) {
+    let mut install = Install::new(Hub::Real);
+    let state = install.dir.path().join("state");
+    let runtime = install.dir.path().join("runtime");
+    for folder in [&state, &runtime] {
+        opi_crash::create_private_dir(folder).unwrap();
+    }
+    install.vars.retain(|(name, _)| name != "OPI_HUB_DATA_DIR");
+    install
+        .vars
+        .push(("XDG_STATE_HOME".to_owned(), state.clone().into()));
+    // Hub log and its own record, for the helpers that read the data dir
+    install.data = state.join("opi-hub");
+    (install, runtime)
+}
+
+#[cfg(target_os = "linux")]
+fn record_in(run_dir: &Path) -> Option<Value> {
+    serde_json::from_slice(&std::fs::read(run_dir.join(DISCOVERY_FILE)).ok()?).ok()
+}
+
+/// Hub started from a shell without `XDG_RUNTIME_DIR`: its pid
+#[cfg(target_os = "linux")]
+fn start_without_runtime(install: &Install) -> Value {
+    let output = install.opi_with(&["--json", "hub", "start"], &[("XDG_RUNTIME_DIR", "")]);
+    assert_eq!(code(&output), Some(0), "{output:?}\n{}", install.logs());
+    let record = record_in(&install.data.join("run")).expect("record in the fallback folder");
+    assert_eq!(document(&output)["result"]["pid"], record["pid"]);
+    record["pid"].clone()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn status_and_stop_find_a_hub_started_without_the_runtime_folder_variable() {
+    let (install, runtime) = account_install();
+    let pid = start_without_runtime(&install);
+    let shell = [("XDG_RUNTIME_DIR", runtime.to_str().unwrap())];
+
+    let output = install.opi_with(&["--json", "hub", "status"], &shell);
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(document(&output)["result"]["pid"], pid);
+
+    let output = install.opi_with(&["--json", "hub", "stop"], &shell);
+    assert_eq!(code(&output), Some(0), "{output:?}\n{}", install.logs());
+    assert!(record_in(&install.data.join("run")).is_none());
+    assert!(
+        install.wait_for_hubs(<[u32]>::is_empty),
+        "{:?}",
+        install.hubs()
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_forced_stop_finds_the_record_in_the_fallback_folder() {
+    let (install, runtime) = account_install();
+    let pid = start_without_runtime(&install);
+    let shell = [("XDG_RUNTIME_DIR", runtime.to_str().unwrap())];
+
+    let output = install.opi_with(&["--json", "hub", "stop", "--force", "--yes"], &shell);
+    assert_eq!(code(&output), Some(0), "{output:?}\n{}", install.logs());
+    let result = document(&output)["result"].clone();
+    assert_eq!(result["forced"], true, "{result}");
+    assert!(
+        install.wait_for_hubs(<[u32]>::is_empty),
+        "pid {pid}: {:?}",
+        install.hubs()
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_runtime_folder_hub_wins_when_both_answer() {
+    let (install, runtime) = account_install();
+    start_without_runtime(&install);
+    let runtime_text = runtime.to_str().unwrap();
+    // A second hub on one state folder refuses to start: give it its own
+    let other_state = install.dir.path().join("other-state");
+    opi_crash::create_private_dir(&other_state).unwrap();
+    install.launch(
+        "opi-hub",
+        &[
+            ("XDG_RUNTIME_DIR", runtime_text),
+            ("XDG_STATE_HOME", other_state.to_str().unwrap()),
+        ],
+    );
+    let run_dir = runtime.join("opi-hub");
+    let deadline = Instant::now() + END_BOUND;
+    let record = loop {
+        if let Some(record) = record_in(&run_dir) {
+            break record;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no record in {}",
+            run_dir.display()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+
+    let output = install.opi_with(
+        &["--json", "hub", "status"],
+        &[("XDG_RUNTIME_DIR", runtime_text)],
+    );
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(document(&output)["result"]["pid"], record["pid"]);
+}
