@@ -38,6 +38,8 @@ pub const HUB_LOCK_FILE: &str = "hub.lock";
 /// Start Lock
 pub const START_LOCK_FILE: &str = "opi-cli-start.lock";
 const POLL: Duration = Duration::from_millis(100);
+/// Variable the hub's Linux run folder rule reads first
+const RUNTIME_DIR_VARIABLE: &str = "XDG_RUNTIME_DIR";
 
 /// The hub start flag, spelled as the opi-hub argument parse has it
 pub(crate) const UNATTENDED_TAKEOVER_FLAG: &str = "--allow-unattended-takeover";
@@ -205,6 +207,22 @@ pub fn hub_paths(environment: &Environment) -> Result<HubPaths, Failure> {
     })
 }
 
+/// Run folders to look in: this shell's, then the one a hub started
+/// without `XDG_RUNTIME_DIR` (such as a cron job or a system service) records in, if it differs
+pub(crate) fn run_folders(
+    environment: &Environment,
+) -> Result<(HubPaths, Option<HubPaths>), Failure> {
+    let primary = hub_paths(environment)?;
+    let mut without_runtime = environment.clone();
+    without_runtime.vars.remove(RUNTIME_DIR_VARIABLE);
+    let fallback = hub_paths(&without_runtime)?;
+    Ok(if fallback.run_dir == primary.run_dir {
+        (primary, None)
+    } else {
+        (primary, Some(fallback))
+    })
+}
+
 /// Absolute opi-hub state folder by hub rule, kept across hub runs
 pub(crate) fn state_dir(environment: &Environment) -> Result<PathBuf, Failure> {
     let data_dir = data_dir(&environment.vars);
@@ -250,12 +268,19 @@ pub async fn connect(
             operator_token: None,
         });
     }
-    let paths = hub_paths(environment)?;
+    let (paths, fallback) = run_folders(environment)?;
     let record = read_record(&paths);
     if let Some(record) = &record
         && let Some(client) = answering_record(record, &paths, options).await?
     {
         return Ok(found(client, record.clone(), paths, false));
+    }
+    // A hub of the other folder answers: use it, never start a second
+    if let Some(other) = fallback
+        && let Some(other_record) = read_record(&other)
+        && let Some(client) = answering_record(&other_record, &other, options).await?
+    {
+        return Ok(found(client, other_record, other, false));
     }
     match start {
         Start::Never => Err(match record {
@@ -616,8 +641,11 @@ pub async fn force_stop(
             "--force ends opi-hub in the discovery file; it does not take --hub or OPI_HUB_URL",
         ));
     }
-    let paths = hub_paths(environment)?;
-    let record = read_record(&paths).ok_or_else(|| Failure::no_record(&paths.discovery_path()))?;
+    let (primary, fallback) = run_folders(environment)?;
+    let (paths, record) = std::iter::once(&primary)
+        .chain(&fallback)
+        .find_map(|paths| read_record(paths).map(|record| (paths.clone(), record)))
+        .ok_or_else(|| Failure::no_record(&primary.discovery_path()))?;
     // Failed check: not this hub, nothing asked or ended
     if let Some(client) = answering_record(&record, &paths, options).await? {
         let operator_token = operator_token(&paths);
