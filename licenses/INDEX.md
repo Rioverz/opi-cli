@@ -222,15 +222,15 @@ Text: `licenses/MIT/`
 
 Text: `licenses/Apache-2.0/`
 
-- `opi-client` 0.9.0, git https://github.com/Rioverz/opi-hub rev c3131bd3
+- `opi-client` 0.9.0, git https://github.com/Rioverz/opi-hub rev 62e6acba
   https://github.com/Rioverz/opi; no copyright line in the crate's licence files
-- `opi-crash` 0.9.0, git https://github.com/Rioverz/opi-hub rev c3131bd3
+- `opi-crash` 0.9.0, git https://github.com/Rioverz/opi-hub rev 62e6acba
   https://github.com/Rioverz/opi; no copyright line in the crate's licence files
-- `opi-identity` 0.9.0, git https://github.com/Rioverz/opi-hub rev c3131bd3
+- `opi-identity` 0.9.0, git https://github.com/Rioverz/opi-hub rev 62e6acba
   https://github.com/Rioverz/opi; no copyright line in the crate's licence files
-- `opi-protocol` 0.9.0, git https://github.com/Rioverz/opi-hub rev c3131bd3
+- `opi-protocol` 0.9.0, git https://github.com/Rioverz/opi-hub rev 62e6acba
   https://github.com/Rioverz/opi; no copyright line in the crate's licence files
-- `opi-symbols` 0.9.0, git https://github.com/Rioverz/opi-hub rev c3131bd3
+- `opi-symbols` 0.9.0, git https://github.com/Rioverz/opi-hub rev 62e6acba
   https://github.com/Rioverz/opi; no copyright line in the crate's licence files
 - `ring` 0.17.14, crates.io
   Copyright (c) 2009 The Go Authors. All rights reserved.

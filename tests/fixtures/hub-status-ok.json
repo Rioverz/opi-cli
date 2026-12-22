@@ -1,7 +1,7 @@
 {
   "ok": true,
   "result": {
-    "api_version": "0.2.0",
+    "api_version": "0.3.0",
     "discovery_path": "<discovery_path>",
     "endpoint": "<endpoint>",
     "hub_version": "0.9.0",
