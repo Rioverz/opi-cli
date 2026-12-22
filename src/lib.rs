@@ -12,6 +12,7 @@ pub mod output;
 mod control;
 mod debug;
 mod diagnostics;
+mod doctor;
 mod end;
 mod feed;
 mod flash;
@@ -125,6 +126,11 @@ async fn execute(cli: &Cli, environment: &Environment, out: &Out) -> Result<Rend
         None
     };
     let (start, long_run) = match &cli.command {
+        // Doctor renders a failed start itself; the old `opi hub doctor` runs the same code
+        Command::Doctor
+        | Command::Hub {
+            verb: HubVerb::Doctor,
+        } => return doctor::run(environment, flag, &options, out).await,
         Command::Hub {
             verb: HubVerb::Stop { yes, force: true },
         } => return stop_forced(*yes, environment, flag, &options, out).await,
@@ -165,11 +171,7 @@ async fn execute(cli: &Cli, environment: &Environment, out: &Out) -> Result<Rend
             Start::IfNone(start_flags(*log_values, *allow_unattended_takeover)),
             None,
         ),
-        Command::Hub {
-            // Doctor may start a hub, opi-hub does the checks
-            verb: HubVerb::Doctor,
-        }
-        | Command::Probe { .. }
+        Command::Probe { .. }
         | Command::Session {
             verb: SessionVerb::Attach { .. },
         }
@@ -360,17 +362,12 @@ async fn dispatch(
             .await
         }
         Command::Gdb(args) => {
-            gdb::command(
-                client,
-                args,
-                cli.global.client_id.as_deref(),
-                environment,
-                &picking,
-            )
-            .await
+            let client_id = cli.global.client_id.as_deref();
+            gdb::command(client, args, client_id, environment, &picking).await
         }
         // Answered before connect
-        Command::Log { .. }
+        Command::Doctor
+        | Command::Log { .. }
         | Command::Sym { .. }
         | Command::Diagnostics { .. }
         | Command::Commands
@@ -394,9 +391,8 @@ async fn hub_verb(
         }
         HubVerb::Status => hub::status(&connected.client).await,
         HubVerb::Stop { yes, .. } => hub::stop(connected, confirm(*yes, environment), false).await,
-        HubVerb::Doctor => hub::doctor(&connected.client, &connected.dial).await,
         // Answered before connect
-        HubVerb::Trust { .. } | HubVerb::Identity { .. } => unreachable!(),
+        HubVerb::Doctor | HubVerb::Trust { .. } | HubVerb::Identity { .. } => unreachable!(),
     }
 }
 

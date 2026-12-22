@@ -214,11 +214,7 @@ async fn on_one_scripted_session(results: &mut Results, dir: &Path) {
             "scripted worker, no session",
             &["hub", "status"][..],
         ),
-        (
-            "opi hub doctor",
-            "scripted worker, no session",
-            &["hub", "doctor"][..],
-        ),
+        ("opi doctor", "scripted worker, no session", &["doctor"][..]),
         (
             "opi probe list",
             "scripted worker, one probe",

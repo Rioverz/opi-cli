@@ -2,10 +2,10 @@
 
 Generated from `src/commands.rs`; do not edit by hand.
 
+- `opi doctor`
 - `opi hub start`
 - `opi hub status`
 - `opi hub stop`
-- `opi hub doctor`
 - `opi hub trust`
 - `opi hub identity rotate`
 - `opi probe list`

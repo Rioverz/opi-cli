@@ -43,8 +43,8 @@ reads the key from:
 1. `OPI_HUB_KEY_FILE`, a copy of the hub's `access.key`. It needs `--hub` or `OPI_HUB_URL` too.
 2. `access.key` in the hub's run directory.
 
-`opi hub trust --fingerprint <fp>` saves the key that a named key file's hub must show. `opi hub doctor` prints the key
-it checked. A key that cannot be read, is not safe to use, or that the hub refuses fails with `hub_access` (exit 3)
+`opi hub trust --fingerprint <fp>` saves the key that a named key file's hub must show. `opi doctor` prints the key it
+checked. A key that cannot be read, is not safe to use, or that the hub refuses fails with `hub_access` (exit 3)
 before anything is sent.
 
 `opi hub identity rotate` changes the hub's key. It needs the hub stopped: while a hub holds the state folder it fails
@@ -62,7 +62,7 @@ when that command is the one that starts it.
 A hub that does not answer within 10 s (`HUB_START_TIMEOUT`) is left to finish starting, and the command exits 3 and
 names the log.
 
-Commands that start a hub when none runs: `opi hub start`, `opi hub doctor`, `opi probe`, `opi session attach`,
+Commands that start a hub when none runs: `opi hub start`, `opi doctor`, `opi probe`, `opi session attach`,
 `opi target` and `opi gdb`.
 
 Commands that never start a hub: `opi hub status`, `opi hub stop`, `opi session list`, `status`, `detach`, `watch` and

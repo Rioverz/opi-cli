@@ -24,7 +24,7 @@ body:
     attributes:
       label: Fault before any session
       description: |
-        Only if opi-cli stopped before a session started, for example no probe found, a permission fault, or an opi-hub that will not start. Paste the output of `opi hub doctor --json` and of the failing command with `--json`.
+        Only if opi-cli stopped before a session started, for example no probe found, a permission fault, or an opi-hub that will not start. Paste the output of `opi doctor --json` and of the failing command with `--json`.
   - type: input
     id: version
     attributes:

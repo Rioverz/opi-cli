@@ -148,6 +148,10 @@ pub struct Failure {
     name: String,
     pub message: String,
     pub data: Option<Value>,
+    /// Own failure's action, printed where a hub failure prints its action
+    action: Option<ErrorAction>,
+    /// Text-mode stdout written before the error line (opi doctor)
+    report: Option<String>,
 }
 
 impl Failure {
@@ -164,7 +168,30 @@ impl Failure {
             name: name.as_str().to_owned(),
             message,
             data: None,
+            action: None,
+            report: None,
         }
+    }
+
+    /// Setup that leaves no usable probe (opi doctor): exit 4, action `fix_setup`, the doctor document as data
+    ///
+    ///   name: `no_probe` or the hub's finding kind
+    pub(crate) fn setup(name: &str, message: String, data: Value, report: String) -> Self {
+        Self {
+            exit: Exit::Probe,
+            code: None,
+            name: name.to_owned(),
+            message,
+            data: Some(data),
+            action: Some(ErrorAction::FixSetup),
+            report: Some(report),
+        }
+    }
+
+    /// Same failure, with text-mode stdout written before its error line
+    pub(crate) fn with_report(mut self, report: String) -> Self {
+        self.report = Some(report);
+        self
     }
 
     /// No hub named or discovered
@@ -613,6 +640,8 @@ impl Failure {
                     .as_ref()
                     .and_then(|data| serde_json::to_value(data).ok())
                     .or_else(|| raw_data.clone()),
+                action: None,
+                report: None,
             },
             ClientError::Transport(_) if bad_result(error) => {
                 Self::local(exit, OwnName::BadResult, error)
@@ -904,7 +933,14 @@ fn error_view(failure: &Failure) -> [(&'static str, Value); 5] {
     };
     [
         ("reason", member("code")),
-        ("action", known_action(member("action"))),
+        // An own failure's action where a hub failure prints its own
+        (
+            "action",
+            match failure.action {
+                Some(action) if !typed => json!(action),
+                _ => known_action(member("action")),
+            },
+        ),
         ("target_state_uncertain", uncertain),
         ("origin", member("origin")),
         ("detail", member("detail")),
@@ -943,6 +979,9 @@ pub fn print(
             // One-line error in text and JSON
             let message = one_line(&failure.message);
             let view = error_view(&failure);
+            if let (false, Some(report)) = (json, &failure.report) {
+                write!(stdout, "{report}").ok();
+            }
             if json {
                 let mut error = json!({
                     "code": failure.code,

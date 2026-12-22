@@ -1,4 +1,4 @@
-//! opi-hub commands start, status, stop and doctor
+//! opi-hub commands start, status and stop, and the hub.doctor call opi doctor makes
 
 use std::fmt::Write;
 use std::path::Path;
@@ -350,22 +350,17 @@ pub struct Finding {
     pub other: Map<String, Value>,
 }
 
-/// Report findings and key the dial proved, exit 0 for any kinds
-pub async fn doctor(client: &Client, dial: &Dial) -> Result<Rendered, Failure> {
-    let mut result = client
-        .call::<HubDoctor>(())
-        .await
-        .map_err(|error| Failure::client(&error))?;
+/// hub.doctor's findings with the key the dial proved
+pub async fn doctor(client: &Client, dial: &Dial) -> Result<DoctorResult, ClientError> {
+    let mut result = client.call::<HubDoctor>(()).await?;
     let (hub_key, key_problem) = HubKey::of(dial);
     result.hub_key = Some(hub_key);
     result.key_problem = key_problem;
-    Ok(Rendered {
-        json: Failure::encode(&result)?,
-        human: doctor_text(&result),
-    })
+    Ok(result)
 }
 
 /// One line per finding, then the key lines and the action log line
+#[cfg(test)]
 pub fn doctor_text(result: &DoctorResult) -> String {
     let mut text = String::new();
     if result.findings.is_empty() {
@@ -375,6 +370,14 @@ pub fn doctor_text(result: &DoctorResult) -> String {
     for finding in &result.findings {
         let _ = writeln!(text, "{}: {}", finding.kind, finding.message);
     }
+    text.push_str(&key_and_log_text(result));
+    text
+}
+
+/// The hub key lines and the action log line of a doctor result
+pub fn key_and_log_text(result: &DoctorResult) -> String {
+    let mut text = String::new();
+    // String write cannot fail
     if let Some(key) = &result.hub_key {
         if let Some(fingerprint) = &key.fingerprint {
             let _ = writeln!(text, "hub key: {fingerprint}");

@@ -55,6 +55,8 @@ pub struct GlobalArgs {
 /// Nouns, one per opi-hub method family
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Check the whole setup: opi-hub, its probes and what to fix; starts the hub if none answers
+    Doctor,
     /// opi-hub itself
     Hub {
         #[command(subcommand)]
@@ -172,7 +174,8 @@ pub enum HubVerb {
         #[arg(long)]
         force: bool,
     },
-    /// Show what opi-hub finds wrong with the probes; starts the hub if none answers
+    /// The old name of `opi doctor`, kept for scripts and older docs
+    #[command(hide = true)]
     Doctor,
     #[command(
         about = "Save the opi-hub key a named key file's hub must show; needs OPI_HUB_KEY_FILE and the hub's URL"
@@ -192,7 +195,7 @@ pub enum HubVerb {
 #[derive(Debug, Args)]
 #[group(required = true, multiple = false)]
 pub struct TrustArgs {
-    /// The key fingerprint `opi hub doctor` prints where opi-hub runs
+    /// The key fingerprint `opi doctor` prints where opi-hub runs
     #[arg(long, value_name = "FINGERPRINT", value_parser = parse_fingerprint)]
     pub fingerprint: Option<Fingerprint>,
     /// A file holding opi-hub's certificate (PEM)
@@ -584,7 +587,8 @@ pub fn command_list() -> Vec<(String, String)> {
                 .unwrap_or_default();
             out.push((prefix.to_owned(), about));
         }
-        for sub in subcommands {
+        // A hidden command is an alias, listed under its new name
+        for sub in subcommands.filter(|sub| !sub.is_hide_set()) {
             walk(&format!("{prefix} {}", sub.get_name()), sub, out);
         }
     }
