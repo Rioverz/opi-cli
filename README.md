@@ -44,7 +44,7 @@ opi --version
 
 A probe needs a udev rule before a normal user can open it. opi-hub ships `60-opi.rules` (in `packaging/linux`). It
 covers ST-LINK probes and the Raspberry Pi Debug Probe only; other probes need a rule of your own. When a probe cannot
-be opened, `opi hub doctor` prints the rule and the commands that install it.
+be opened, `opi doctor` prints the rule and the commands that install it.
 
 ## Quick start
 

@@ -4,6 +4,7 @@ The command-line client of opi-hub
 Usage: opi [OPTIONS] <COMMAND>
 
 Commands:
+  doctor       Check the whole setup: opi-hub, its probes and what to fix; starts the hub if none answers
   hub          opi-hub itself
   probe        Debug probes
   session      Debug sessions: one probe attached to one target
@@ -29,6 +30,17 @@ Options:
   -h, --help              Print help
   -V, --version           Print version
 
+$ opi doctor --help
+Check the whole setup: opi-hub, its probes and what to fix; starts the hub if none answers
+
+Usage: opi doctor [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
 $ opi hub --help
 opi-hub itself
 
@@ -38,7 +50,6 @@ Commands:
   start     Start opi-hub if none answers, and show it
   status    Show the running opi-hub; never starts one
   stop      Stop opi-hub; asks first when sessions are open
-  doctor    Show what opi-hub finds wrong with the probes; starts the hub if none answers
   trust     Save the opi-hub key a named key file's hub must show; needs OPI_HUB_KEY_FILE and the hub's URL
   identity  opi-hub's own key
 
@@ -85,24 +96,13 @@ Options:
   -h, --help              Print help
   -V, --version           Print version
 
-$ opi hub doctor --help
-Show what opi-hub finds wrong with the probes; starts the hub if none answers
-
-Usage: opi hub doctor [OPTIONS]
-
-Options:
-      --json              Print one JSON document on stdout; everything else goes to stderr
-      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
-  -h, --help              Print help
-  -V, --version           Print version
-
 $ opi hub trust --help
 Save the opi-hub key a named key file's hub must show; needs OPI_HUB_KEY_FILE and the hub's URL
 
 Usage: opi hub trust [OPTIONS] <--fingerprint <FINGERPRINT>|--cert <FILE>>
 
 Options:
-      --fingerprint <FINGERPRINT>  The key fingerprint `opi hub doctor` prints where opi-hub runs
+      --fingerprint <FINGERPRINT>  The key fingerprint `opi doctor` prints where opi-hub runs
       --json                       Print one JSON document on stdout; everything else goes to stderr
       --cert <FILE>                A file holding opi-hub's certificate (PEM)
       --client-id <NAME>           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name

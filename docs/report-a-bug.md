@@ -37,11 +37,11 @@ Some faults stop opi-cli before a session starts: no probe found, a permission f
 start. They leave no session record, so the report file cannot show them. For these, also paste the output of:
 
 ```
-opi hub doctor --json
+opi doctor --json
 <the failing command> --json
 ```
 
-`opi hub doctor` starts a hub if none is running.
+`opi doctor` starts a hub if none is running.
 
 ## Logs
 

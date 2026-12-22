@@ -26,8 +26,8 @@ stdout and exits 2.
 
 `result` is built from the hub's reply as this opi-cli build reads it. A member that a newer hub minor adds is not shown
 until you use an opi-cli built for that hub (the archive's matching one). Some commands wrap, rename or add to the hub
-result, and some print a CLI-only shape; `tests/golden/results.json` pins each command's shape. `opi hub doctor` is the
-exception: its result keeps every member the hub sends.
+result, and some print a CLI-only shape; `tests/golden/results.json` pins each command's shape. `opi doctor` is the
+exception: its result keeps every member of the hub's doctor reply, next to its own members.
 
 `opi session watch`, `opi rtt`, `opi flash` and `opi log show` print JSON Lines instead, ending in a final document.
 The formats of the first three are in [Hub and sessions](hub-and-sessions.md) and [RTT and flash](rtt-and-flash.md).
@@ -36,7 +36,9 @@ The formats of the first three are in [Hub and sessions](hub-and-sessions.md) an
 
 - `data` is the hub's error data as sent.
 - `reason` (the hub's `data.code`), `action`, `target_state_uncertain`, `origin` and `detail` are copied from it. They
-  are `null` when the hub did not send them, and for a failure the client finds itself.
+  are `null` when the hub did not send them, and for a failure the client finds itself. One exception: when
+  `opi doctor` finds no usable probe it exits 4 with `action` `fix_setup`, the name `no_probe` or the hub's finding
+  kind (`permission`, `busy_device`, `driver`), and its whole result document as `data`.
 - For a failure the client finds itself, `target_state_uncertain` is `true` when the failure exits 9, or exits 7
   because the client's deadline passed during a changing command. Its data says the target's state is uncertain.
 - An `action` word this opi-cli does not know reads `stop`, as the hub's error rules say. The word itself stays in

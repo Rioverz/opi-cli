@@ -194,6 +194,51 @@
       "schema": "string"
     }
   },
+  "opi doctor": {
+    "cases": [
+      "scripted worker, no session"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "findings": [
+          {
+            "kind": "string",
+            "message": "string"
+          }
+        ],
+        "hub": {
+          "api_version": "string",
+          "endpoint": "string",
+          "remote": "boolean",
+          "started": "boolean",
+          "version": "string"
+        },
+        "hub_key": {
+          "fingerprint": "null",
+          "key_file": "string"
+        },
+        "hub_log": {
+          "on_hub_machine": "boolean",
+          "output_log": "null",
+          "path": "string"
+        },
+        "next": "string",
+        "probes": [
+          {
+            "attaching": "boolean",
+            "kind": "string",
+            "selector": "string",
+            "serial": "string",
+            "session": "null",
+            "state": "string"
+          }
+        ],
+        "status": "string"
+      },
+      "schema": "string"
+    }
+  },
   "opi flash erase": {
     "cases": [
       "scripted worker, success scenario, one session attached"
@@ -333,27 +378,6 @@
           "transport": "string"
         },
         "target_epoch": "number"
-      },
-      "schema": "string"
-    }
-  },
-  "opi hub doctor": {
-    "cases": [
-      "scripted worker, no session"
-    ],
-    "document": {
-      "ok": "boolean",
-      "result": {
-        "findings": [
-          {
-            "kind": "string",
-            "message": "string"
-          }
-        ],
-        "hub_key": {
-          "fingerprint": "null",
-          "key_file": "string"
-        }
       },
       "schema": "string"
     }
