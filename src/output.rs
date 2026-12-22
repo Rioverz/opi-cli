@@ -773,6 +773,7 @@ fn with_flash_retry(message: String, data: Option<&RpcErrorData>) -> String {
             | Method::DebugSetWatchpoint
             | Method::DebugClearWatchpoint
             | Method::DebugLoadDebugInfo
+            | Method::DebugStackTrace
             | Method::GdbInfo
             | Method::RttSubscribe
             | Method::RttUnsubscribe
