@@ -50,10 +50,7 @@ Before you post, remove probe serial numbers and probe selectors from both outpu
 Do not attach `hub.log` or session files unless a maintainer asks for them.
 
 They are in opi-hub's log folder. While a hub runs, `opi hub status` prints it as `log dir`. By default it is
-the `logs` folder under:
-
-- Windows: `%LOCALAPPDATA%\OPI\Hub`
-- Linux: `$XDG_STATE_HOME/opi-hub`, or `~/.local/state/opi-hub`
+the `logs` folder under `$XDG_STATE_HOME/opi-hub`, or under `~/.local/state/opi-hub` when `XDG_STATE_HOME` is not set.
 
 If you start the hub with `--data-dir` or `OPI_HUB_DATA_DIR`, it is under that folder instead. Session files are
 in its `sessions` folder.
