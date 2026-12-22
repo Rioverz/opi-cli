@@ -13,6 +13,7 @@ you expect.
 - [Detach](#detach)
 - [Watch](#watch)
 - [When a call that changes a session fails](#when-a-call-that-changes-a-session-fails)
+- [Test with a private hub](#test-with-a-private-hub)
 
 ## Stop the hub
 
@@ -141,6 +142,30 @@ happened. `opi session list` shows what is open.
 A deadline that passes exits 7, and the effect is unknown there too. A flash exits 9 instead (see
 [RTT and flash](rtt-and-flash.md)). Both print the warning that the target may have changed, and the JSON error has
 `target_state_uncertain` true.
+
+## Test with a private hub
+
+A script or a CI job can run its own hub, apart from any hub on the machine. Point `OPI_HUB_DATA_DIR` at a new
+folder, start a hub, use it, stop it and remove the folder:
+
+```sh
+unset OPI_HUB_URL OPI_HUB_KEY_FILE
+export OPI_HUB_DATA_DIR=$(mktemp -d)
+trap 'opi hub stop --yes; rm -rf "$OPI_HUB_DATA_DIR"' EXIT
+opi hub start --json
+opi session list --json
+```
+
+- With the variable set, opi-cli finds this hub and `opi hub stop` stops it. You pass no other option. A set
+  `OPI_HUB_URL` or `--hub` names another hub, and then the stop would go to that one, so the recipe unsets it first.
+- Never assume a port. The hub takes a free one itself, and another hub on the machine may hold the usual one. Read
+  the address from `endpoint` in the `opi hub start --json` result, from `opi hub status`, or from `endpoint.json`
+  in the folder.
+- `opi hub stop` leaves the folder. It holds the hub's `access.key`, so remove the folder.
+- The folder also holds `opi-cli.json`, so the new hub knows no remembered probe. With several probes, a script
+  names one with `--probe` (see [Configuration](configuration.md#remembered-probe)).
+- A probe that is in a session on another hub is not free. The new hub cannot open it, and an attach fails, for
+  example with `busy_device`. Use a private hub only for a probe no other hub has in a session.
 
 ## See also
 
