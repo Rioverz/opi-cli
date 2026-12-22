@@ -43,5 +43,5 @@ arm-none-eabi-gdb app.elf -ex "$(opi gdb)"
   because the core is not halted; if the reset never ran, the core is still halted where the flash left it. Either way
   run `monitor reset halt` or reconnect. A reset that fails before the write fails the `load` with `E05`: nothing is
   programmed, but sectors the load already erased stay erased.
-- **Peripheral reads refused:** the hub sends GDB a memory map of the target's RAM and flash only, and GDB refuses reads outside it ("Cannot access memory"), so a peripheral address such as `0x5C001000` fails in GDB although `opi mem read` of it works. Run `set mem inaccessible-by-default off` in GDB to allow them.
+- **Memory map:** the hub sends GDB the target's RAM and flash, and lists the other addresses as RAM, so GDB reads a peripheral address such as `0x5C001000` or the Cortex-M system area with its defaults.
 - **`--json`:** the session's status, with the GDB port's address in `gdb_address`.
