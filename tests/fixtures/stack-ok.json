@@ -1,0 +1,34 @@
+{
+  "ok": true,
+  "result": {
+    "frames": [
+      {
+        "function": "scripted_leaf",
+        "inlined": false,
+        "location": {
+          "column": 5,
+          "file": "src/main.rs",
+          "line": 12
+        },
+        "pc": 134218048
+      },
+      {
+        "function": "scripted_inline",
+        "inlined": true,
+        "location": {
+          "file": "src/main.rs",
+          "line": 20
+        },
+        "pc": 134218016
+      },
+      {
+        "function": "scripted_main",
+        "inlined": false,
+        "pc": 134217984
+      }
+    ],
+    "session_id": "sess-<id>",
+    "truncated": false
+  },
+  "schema": "opi-cli/1"
+}

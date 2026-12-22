@@ -30,6 +30,7 @@ Generated from `src/commands.rs`; do not edit by hand.
 - `opi reg write`
 - `opi mem read`
 - `opi mem write`
+- `opi stack`
 - `opi bp set`
 - `opi bp clear`
 - `opi wp set`

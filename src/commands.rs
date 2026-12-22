@@ -7,7 +7,7 @@ use std::str::FromStr;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use opi_client::TrustSource;
 use opi_identity::Fingerprint;
-use opi_protocol::{RttFrom, RttFromWord, SessionId};
+use opi_protocol::{MAX_STACK_FRAMES, RttFrom, RttFromWord, SessionId};
 
 use crate::number;
 
@@ -92,6 +92,8 @@ pub enum Command {
         #[command(subcommand)]
         verb: MemVerb,
     },
+    /// Print the halted core's call stack; needs no control, --elf takes it if no one holds it
+    Stack(StackArgs),
     /// Hardware breakpoints; needs control, taken if no one holds it
     Bp {
         #[command(subcommand)]
@@ -734,6 +736,23 @@ fn parse_from(text: &str) -> Result<RttFrom, String> {
             .map(RttFrom::Offset)
             .map_err(|_| format!("`{text}` is not latest, oldest or a byte offset")),
     }
+}
+
+/// `opi stack`
+#[derive(Debug, Args)]
+pub struct StackArgs {
+    #[command(flatten)]
+    pub session: SessionArg,
+    /// The ELF file flashed on the target; loads its debug info first, which needs control
+    #[arg(long, value_name = "FILE")]
+    pub elf: Option<PathBuf>,
+    /// Most frames to walk; default: opi-hub's 64
+    #[arg(
+        long,
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..=i64::from(MAX_STACK_FRAMES))
+    )]
+    pub max_frames: Option<u32>,
 }
 
 /// `opi gdb ...`
