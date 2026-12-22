@@ -1,0 +1,1 @@
+`opi flash program` now refuses an image file over about 12 MiB, the most one request to opi-hub can carry, and names the exact limit. Before, such a file failed with exit code 9 and a false warning that the flash may have taken effect. The check covers regular files, not pipes.

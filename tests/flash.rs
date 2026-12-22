@@ -1955,3 +1955,153 @@ async fn ctrl_c_at_the_erase_question_ends_interrupted_exit_0_at_once() {
     assert_interrupted(exit, &document);
     assert_eq!(hub.count("session.acquire_control"), 0);
 }
+
+/// Largest image file, written out, not the formula of the code
+const IMAGE_LIMIT: u64 = 12_579_840;
+/// Its base64 text
+const IMAGE_TEXT_LEN: usize = 16_773_120;
+/// Longer than any chip name of the catalog
+const LONG_TARGET: usize = 256;
+
+/// Sparse image file of size bytes in dir
+fn sized_image(dir: &std::path::Path, name: &str, size: u64) -> std::path::PathBuf {
+    let path = dir.join(name);
+    std::fs::File::create(&path).unwrap().set_len(size).unwrap();
+    path
+}
+
+/// Base64 length of the image of each program the stub saw
+fn image_text_lengths(requests: &Requests) -> Vec<usize> {
+    params_of(requests, "flash.program")
+        .iter()
+        .map(|params| params["image"].as_str().unwrap().len())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_image_over_one_request_exits_2_with_both_sizes_and_no_session_call() {
+    let dir = temp_dir();
+    let mut answers = session_answers();
+    answers.push(("flash.program", flash_answer("verified", &[])));
+    let (url, requests) = recording_hub(true, answers).await;
+
+    for (name, size, more) in [
+        ("over.bin", IMAGE_LIMIT + 1, &["--base-address", FLASH][..]),
+        ("over.elf", IMAGE_LIMIT + 1, &[]),
+        ("far-over.hex", IMAGE_LIMIT * 5, &[]),
+    ] {
+        let image = sized_image(dir.path(), name, size);
+        let file = image.to_str().unwrap();
+        let program = [&["flash", "program", file, "--yes"][..], more].concat();
+
+        let output = opi_at(&url, &[&["--json"][..], &program[..]].concat()).await;
+        assert_eq!(code(&output), Some(2), "{output:?}");
+        let refused = document(&output);
+        let error = &refused["error"];
+        assert_eq!(error["name"], "usage", "{refused}");
+        assert_ne!(error["target_state_uncertain"], true, "{refused}");
+        let message = error["message"].as_str().unwrap();
+        for part in [file, &size.to_string(), &IMAGE_LIMIT.to_string()] {
+            assert!(message.contains(part), "{part} not in {message}");
+        }
+        assert!(message.ends_with("nothing was sent"), "{message}");
+
+        let output = opi_at(&url, &program).await;
+        assert_eq!(code(&output), Some(2), "{output:?}");
+        let text = stderr(&output);
+        assert!(text.contains(&IMAGE_LIMIT.to_string()), "{text}");
+        assert!(!text.contains(UNCERTAIN_LINE), "{text}");
+    }
+
+    let sent: Vec<String> = common::hub::methods(&requests)
+        .into_iter()
+        .filter(|method| !method.starts_with("hub."))
+        .collect();
+    assert_eq!(sent, Vec::<String>::new());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_image_of_exactly_the_limit_reaches_the_hub_in_one_program() {
+    let dir = temp_dir();
+    let mut answers = session_answers();
+    answers.push(("flash.program", flash_answer("verified", &[])));
+    let (url, requests) = recording_hub(true, answers).await;
+    let image = sized_image(dir.path(), "limit.bin", IMAGE_LIMIT);
+
+    let output = opi_at(
+        &url,
+        &[
+            "--json",
+            "flash",
+            "program",
+            image.to_str().unwrap(),
+            "--base-address",
+            FLASH,
+        ],
+    )
+    .await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(image_text_lengths(&requests), [IMAGE_TEXT_LEN]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_accepted_resend_of_the_limit_with_every_check_and_a_long_target_reaches_the_hub() {
+    let dir = temp_dir();
+    let target = "T".repeat(LONG_TARGET);
+    let checks = json!([
+        "algorithm_outside_ram",
+        "regions_overlap",
+        "sectors_do_not_tile"
+    ]);
+    let mut refusal = user_file_refusal("refused once");
+    refusal["error"]["data"]["checks"] = checks.clone();
+    refusal["error"]["data"]["check"] = checks[0].clone();
+    let mut answers = session_answers();
+    answers.push(("flash.program", refusal));
+    answers.push(("flash.program", flash_answer("verified", &[])));
+    for (_, answer) in &mut answers {
+        *answer = serde_json::from_str(&answer.to_string().replace(TARGET, &target)).unwrap();
+    }
+    let (url, requests) = recording_hub(true, answers).await;
+    let image = sized_image(dir.path(), "limit.bin", IMAGE_LIMIT);
+
+    let output = opi_at(
+        &url,
+        &[
+            "--json",
+            "flash",
+            "program",
+            image.to_str().unwrap(),
+            "--base-address",
+            FLASH,
+            "--yes",
+        ],
+    )
+    .await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(
+        image_text_lengths(&requests),
+        [IMAGE_TEXT_LEN, IMAGE_TEXT_LEN]
+    );
+    let accepted = params_of(&requests, "flash.program")[1]["accept_failed_checks"].take();
+    assert_eq!(accepted, json!({"target": target, "checks": checks}));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missing_image_still_says_it_cannot_be_read() {
+    let dir = temp_dir();
+    let (url, _) = recording_hub(true, session_answers()).await;
+    let missing = dir.path().join("missing.hex");
+
+    let output = opi_at(
+        &url,
+        &["--json", "flash", "program", missing.to_str().unwrap()],
+    )
+    .await;
+    assert_eq!(code(&output), Some(2), "{output:?}");
+    let refused = document(&output);
+    let message = refused["error"]["message"].as_str().unwrap();
+    let start = format!("cannot read {}: ", missing.display());
+    assert!(message.starts_with(&start), "{message}");
+    assert!(message.ends_with("; nothing was sent"), "{message}");
+}

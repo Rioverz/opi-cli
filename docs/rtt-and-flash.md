@@ -86,7 +86,8 @@ opi flash program app.elf
 ```
 
 `opi flash program` takes an `.elf`, `.hex` or `.bin` file. `--format elf|hex|raw` overrides the format taken from the
-extension, and a raw image needs `--base-address`. `opi flash erase` erases.
+extension, and a raw image needs `--base-address`. The file can be about 12 MiB, the most one request to opi-hub can
+carry; a larger one is refused before anything is sent. `opi flash erase` erases.
 
 `opi flash` prints its flash line and each event as it arrives, then the hub's result. Events go to stderr, or to
 stdout as JSON Lines with `--json`. On stderr each progress event reads

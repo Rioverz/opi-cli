@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use opi_client::{Client, ClientError, Event, Events, Options, Session, error_reading};
 use opi_protocol::{
-    EraseToken, ErrorCode, FlashOutcome, FlashRegion, FlashResult, ImageFormat, Lenient, Method,
-    OperationPhase, RpcErrorData, SessionId, SessionOperationParams, SessionStatus, TargetIdentity,
-    UserFileAcceptance, UserFileCheck,
+    EraseToken, ErrorCode, FlashOutcome, FlashRegion, FlashResult, ImageFormat, Lenient,
+    MAX_REQUEST_MESSAGE_BYTES, Method, OperationPhase, RpcErrorData, SessionId,
+    SessionOperationParams, SessionStatus, TargetIdentity, UserFileAcceptance, UserFileCheck,
 };
 use serde_json::Value;
 use tokio::sync::Notify;
@@ -24,6 +24,14 @@ use crate::life::Connected;
 use crate::out::{Batch, Out};
 use crate::output::{self, Failure, OwnName, Rendered, WARNING_PREFIX, encoded_text, text};
 use crate::session::{Ended, event_line, event_text, pick, shown};
+
+/// Request bytes kept free for the JSON around the file
+const REQUEST_ROOM_BYTES: usize = 4096;
+/// Largest file one request carries (3 bytes are 4 in base64)
+///
+/// opi-client refuses more, which reads as a lost connection
+pub(crate) const MAX_IMAGE_FILE_BYTES: u64 =
+    ((MAX_REQUEST_MESSAGE_BYTES - REQUEST_ROOM_BYTES) / 4 * 3) as u64;
 
 /// Flash Program Request
 pub struct Program<'a> {
@@ -51,6 +59,7 @@ pub async fn program(
             "a raw image needs --base-address <address>; nothing was sent",
         ));
     }
+    check_file_size(asked.file)?;
     let image = std::fs::read(asked.file).map_err(|error| {
         Failure::usage(&format!(
             "cannot read {}: {error}; nothing was sent",
@@ -142,6 +151,26 @@ pub async fn erase(
         return Ok(interrupted());
     };
     finish("flash erase", &leased, out).await
+}
+
+/// Refuse a file too large for one request
+///
+/// Length from metadata, so a huge file is never read
+/// A pipe has length 0 and passes
+pub(crate) fn check_file_size(file: &Path) -> Result<(), Failure> {
+    // Read after this check reports an unreadable file
+    let Ok(metadata) = std::fs::metadata(file) else {
+        return Ok(());
+    };
+    let size = metadata.len();
+    if size > MAX_IMAGE_FILE_BYTES {
+        return Err(Failure::usage(&format!(
+            "{} is {size} bytes, over the {MAX_IMAGE_FILE_BYTES}-byte limit of one request; \
+             nothing was sent",
+            file.display()
+        )));
+    }
+    Ok(())
 }
 
 /// Image format from flag or file extension
