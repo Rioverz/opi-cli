@@ -43,6 +43,8 @@ opi doctor --json
 
 `opi doctor` starts a hub if none is running.
 
+Before you post, remove probe serial numbers and probe selectors from both outputs.
+
 ## Logs
 
 Do not attach `hub.log` or session files unless a maintainer asks for them.
