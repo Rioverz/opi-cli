@@ -205,6 +205,10 @@ async fn every_command_path_prints_the_result_shape_of_the_golden() {
 async fn on_one_scripted_session(results: &mut Results, dir: &Path) {
     let image = image(dir);
     let image = image.to_str().unwrap();
+    // The scripted worker checks the magic only
+    let elf = dir.join("stack.elf");
+    std::fs::write(&elf, b"\x7fELF\x01\x01\x01\x00").unwrap();
+    let elf = elf.to_str().unwrap();
     let scripted = hub(&["success"]).await;
     let url = url_of(&scripted);
     let on_session = "scripted worker, success scenario, one session attached";
@@ -255,6 +259,7 @@ async fn on_one_scripted_session(results: &mut Results, dir: &Path) {
             &["debug", "stop-reason"][..],
         ),
         ("opi debug step", on_session, &["debug", "step"][..]),
+        ("opi stack", on_session, &["stack", "--elf", elf][..]),
         ("opi reg list", on_session, &["reg", "list"][..]),
         ("opi reg read", on_session, &["reg", "read", "pc"][..]),
         (

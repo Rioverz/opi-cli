@@ -12,6 +12,7 @@ Commands:
   debug        Run control of a session's core; needs control, taken if no one holds it
   reg          The core's registers; a write needs control, taken if no one holds it
   mem          Target memory; a write needs control, taken if no one holds it
+  stack        Print the halted core's call stack; needs no control, --elf takes it if no one holds it
   bp           Hardware breakpoints; needs control, taken if no one holds it
   wp           Watchpoints; needs control, taken if no one holds it
   flash        The target's flash; needs control, taken if no one holds it
@@ -602,6 +603,20 @@ Options:
 
   -V, --version
           Print version
+
+$ opi stack --help
+Print the halted core's call stack; needs no control, --elf takes it if no one holds it
+
+Usage: opi stack [OPTIONS]
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --elf <FILE>        The ELF file flashed on the target; loads its debug info first, which needs control
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+      --max-frames <N>    Most frames to walk; default: opi-hub's 64
+  -h, --help              Print help
+  -V, --version           Print version
 
 $ opi bp --help
 Hardware breakpoints; needs control, taken if no one holds it

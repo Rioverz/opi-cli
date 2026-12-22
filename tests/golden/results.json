@@ -1006,6 +1006,34 @@
       }
     }
   },
+  "opi stack": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "frames": [
+          {
+            "function": "string",
+            "inlined": "boolean",
+            "location?": {
+              "column?": "number",
+              "file": "string",
+              "line": "number"
+            },
+            "pc": "number"
+          }
+        ],
+        "loaded": {
+          "elf_bytes": "number"
+        },
+        "session_id": "string",
+        "truncated": "boolean"
+      },
+      "schema": "string"
+    }
+  },
   "opi sym find": {
     "cases": [
       "ELF with one symbol"

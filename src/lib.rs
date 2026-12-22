@@ -26,6 +26,7 @@ mod reg;
 mod remember;
 mod rtt;
 mod session;
+mod stack;
 mod sym;
 mod target;
 
@@ -112,6 +113,14 @@ pub async fn run(cli: &Cli, environment: &Environment, out: &Out) -> Exit {
     exit
 }
 
+/// RTT control block from the ELF before any hub contact
+fn rtt_control_block(command: &Command) -> Result<Option<RttControlBlock>, Failure> {
+    match command {
+        Command::Rtt(args) => rtt::control_block(args),
+        _ => Ok(None),
+    }
+}
+
 async fn execute(cli: &Cli, environment: &Environment, out: &Out) -> Result<Rendered, Failure> {
     let flag = cli.global.hub.as_deref();
     if flag.is_some_and(|url| url.trim().is_empty()) {
@@ -119,12 +128,7 @@ async fn execute(cli: &Cli, environment: &Environment, out: &Out) -> Result<Rend
     }
     let mut options = Options::default();
     options.name = client_id(cli.global.client_id.as_deref(), environment);
-    // RTT control block from the ELF before any hub contact
-    let control_block = if let Command::Rtt(args) = &cli.command {
-        rtt::control_block(args)?
-    } else {
-        None
-    };
+    let control_block = rtt_control_block(&cli.command)?;
     let (start, long_run) = match &cli.command {
         // Doctor renders a failed start itself; the old `opi hub doctor` runs the same code
         Command::Doctor
@@ -155,6 +159,7 @@ async fn execute(cli: &Cli, environment: &Environment, out: &Out) -> Result<Rend
         | Command::Mem { .. }
         | Command::Bp { .. }
         | Command::Wp { .. }
+        | Command::Stack(_)
         | Command::Control { .. } => (Start::Never, None),
         Command::Flash { .. } => (Start::Never, Some(LongRun::Flash)),
         Command::Session {
@@ -321,6 +326,7 @@ async fn dispatch(
         Command::Mem { verb } => mem::run(client, verb).await,
         Command::Bp { verb } => points::breakpoint(client, verb).await,
         Command::Wp { verb } => points::watchpoint(client, verb).await,
+        Command::Stack(args) => stack::run(client, args).await,
         Command::Flash {
             verb:
                 FlashVerb::Program {
