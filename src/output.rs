@@ -778,7 +778,11 @@ fn with_flash_retry(message: String, data: Option<&RpcErrorData>) -> String {
             | Method::RttSubscribe
             | Method::RttUnsubscribe
             | Method::RttRead
-            | Method::RttWrite,
+            | Method::RttWrite
+            | Method::UploadCreate
+            | Method::UploadAppend
+            | Method::UploadDiscard
+            | Method::SemihostingRead,
         )
         | None => {}
     }
