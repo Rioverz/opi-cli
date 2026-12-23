@@ -1,6 +1,7 @@
 //! RTT text from a session, and stdin to its down channel
 
 use std::io::{ErrorKind, Read};
+use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -28,6 +29,17 @@ use crate::sym;
 
 /// Longest wait of one read in ms
 const RTT_READ_WAIT_MS: u32 = 1000;
+/// A read answers once no new text came for this long
+///
+/// opi-hub adds text one drain at a time, so 1 ms answers soon after
+/// the drain that brought text. Reads at opi-hub on an H743 lost no
+/// bytes and kept their throughput
+const RTT_READ_IDLE: NonZeroU32 = NonZeroU32::new(1).expect("1 is not zero");
+/// Most replies waiting in the output queue for a read to ask idle
+///
+/// Past it reads wait as before, so a stalled stdout fills the queue
+/// at about one reply a second
+const RTT_IDLE_QUEUE_MOST: usize = 8;
 /// Wait of one tick before an empty or refused write is sent again
 const RTT_WRITE_RETRY_MS: u64 = 100;
 /// Time without a byte taken before input gives up
@@ -224,7 +236,7 @@ async fn watch(
 ) -> Result<Ended, Failure> {
     // Fix latest before any write so a first echo is not skipped
     if args.from == RttFrom::Word(RttFromWord::Latest) {
-        let first = read_once(link, reading, limits.max_bytes, RttWaitMs::default());
+        let first = read_once(link, reading, limits.max_bytes, RttWaitMs::default(), None);
         let Some(first) = end.before(first).await else {
             return Ok(Ended::Interrupted);
         };
@@ -278,7 +290,8 @@ async fn read_loop(
     limits: Limits,
 ) -> Result<Ended, Failure> {
     loop {
-        if let Some(ended) = read_once(link, reading, limits.max_bytes, limits.wait).await? {
+        let idle = (reading.out.waiting() <= RTT_IDLE_QUEUE_MOST).then_some(RTT_READ_IDLE);
+        if let Some(ended) = read_once(link, reading, limits.max_bytes, limits.wait, idle).await? {
             return Ok(ended);
         }
     }
@@ -292,6 +305,7 @@ async fn read_once(
     reading: &mut Reading<'_>,
     max_bytes: RttReadLimit,
     wait_ms: RttWaitMs,
+    idle_ms: Option<NonZeroU32>,
 ) -> Result<Option<Ended>, Failure> {
     let params = RttReadParams {
         session_id: link.id,
@@ -299,7 +313,7 @@ async fn read_once(
         from: reading.from,
         max_bytes,
         wait_ms,
-        idle_ms: None,
+        idle_ms,
     };
     loop {
         let called = Instant::now();

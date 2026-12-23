@@ -157,6 +157,11 @@ impl Out {
         !*self.closed.borrow()
     }
 
+    /// Batches queued and not yet written
+    pub(crate) fn waiting(&self) -> usize {
+        self.sender.max_capacity() - self.sender.capacity()
+    }
+
     /// Send unless an end signal comes first
     pub(crate) async fn send_or_interrupt(
         &self,
