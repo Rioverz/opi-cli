@@ -59,13 +59,13 @@ const RETRY: Retry = Retry {
 
 /// Read params of the run, checked once
 #[derive(Debug, Clone, Copy)]
-struct Limits {
-    wait: RttWaitMs,
-    max_bytes: RttReadLimit,
+pub(crate) struct Limits {
+    pub(crate) wait: RttWaitMs,
+    pub(crate) max_bytes: RttReadLimit,
 }
 
 impl Limits {
-    fn new() -> Result<Self, Failure> {
+    pub(crate) fn new() -> Result<Self, Failure> {
         let out_of_bounds = |error: &dyn std::fmt::Display| {
             Failure::internal(format!("an RTT read limit is out of bounds: {error}"))
         };
@@ -337,22 +337,35 @@ async fn read_once(
                 }
                 Ok(Some(Ended::StdoutClosed))
             }
-            // Either way the stream source is gone
-            error
-                if has_code(&error, HubStateReason::UnknownSession.as_str())
-                    || has_code(&error, HubStateReason::SessionDetached.as_str()) =>
-            {
-                Ok(Some(Ended::SessionClosed))
-            }
-            ClientError::HubStopped(cause) => Ok(Some(Ended::HubStopped(cause))),
-            error @ ClientError::Transport(_) if bad_result(&error) => Err(Failure::client(&error)),
-            error @ (ClientError::Transport(_) | ClientError::Closed | ClientError::Timeout) => {
-                Err(Failure::rtt_closed(&error, link.read_cap))
-            }
-            error @ (ClientError::Hub { .. }
-            | ClientError::Incompatible { .. }
-            | ClientError::Access(_)) => Err(Failure::client(&error)),
+            error => read_ended(error, "RTT reading", link.read_cap).map(Some),
         };
+    }
+}
+
+/// End of a read loop for a failed read that is not read again
+///
+/// `what` names the reading in the lost connection message
+pub(crate) fn read_ended(
+    error: ClientError,
+    what: &str,
+    read_cap: Duration,
+) -> Result<Ended, Failure> {
+    match error {
+        // Either way the stream source is gone
+        error
+            if has_code(&error, HubStateReason::UnknownSession.as_str())
+                || has_code(&error, HubStateReason::SessionDetached.as_str()) =>
+        {
+            Ok(Ended::SessionClosed)
+        }
+        ClientError::HubStopped(cause) => Ok(Ended::HubStopped(cause)),
+        error @ ClientError::Transport(_) if bad_result(&error) => Err(Failure::client(&error)),
+        error @ (ClientError::Transport(_) | ClientError::Closed | ClientError::Timeout) => {
+            Err(Failure::reading_closed(&error, what, read_cap))
+        }
+        error @ (ClientError::Hub { .. }
+        | ClientError::Incompatible { .. }
+        | ClientError::Access(_)) => Err(Failure::client(&error)),
     }
 }
 

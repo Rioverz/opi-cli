@@ -100,11 +100,18 @@ A failure the client finds itself has `"code": null` and one of these names:
   - `bad_result`: the hub's result does not read (exit 3).
   - `transport`: the connection failed during a call (exit 3).
   - `connection_closed`: the connection to the hub was lost during a call (it closed, or the hub answered nothing
-    for 60 s), a watch could not subscribe again, or `opi rtt` read calls waited 60 s with no answer (exit 3).
+    for 60 s), a watch could not subscribe again, or `opi rtt` or `opi semihosting` read calls waited 60 s with no
+    answer (exit 3).
   - `hub_stopped`: the hub stopped during a call; the message names the cause (exit 3).
   - `timeout`: the hub did not answer a call in time (exit 7); a flash exits 9 `outcome_unknown` instead, but a
     piece of a flash's upload that times out exits 7, before anything is flashed. For a
     command that changes the target or a session, the call may have run: `target_state_uncertain` is true.
+  - `firmware_failed`: the firmware ended its run with an error through semihosting `SYS_EXIT` (exit 12); `data` is
+    the `opi semihosting` document, with `exit` as the hub sent it.
+  - `interrupted`, `session_closed`, `stdout_closed`: `opi semihosting` ended before the firmware exited, by Ctrl-C or
+    SIGTERM (exit 10), because the session closed (another client's detach, a lost probe, the hub ended it) or
+    because stdout closed (exit 9 for both); `data` is the `opi semihosting` document. A hub stop ends it with
+    `hub_stopped` (exit 3).
   - `verify_failed`: a flash verify, or an `opi mem write --verify` read-back, found bytes that differ (exit 8).
   - `unreadable_file`, `not_elf`, `no_symbol_table`: a file `opi log show`, `opi sym find` or `opi rtt --elf`
     cannot read, an ELF file that is not one, or an ELF with no symbol table (exit 2).

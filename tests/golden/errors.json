@@ -43,6 +43,17 @@
     "reason": null,
     "target_state_uncertain": null
   },
+  "firmware_failed": {
+    "action": null,
+    "case": "semihosting, the firmware exits with an error",
+    "code": null,
+    "data": "object",
+    "detail": "null",
+    "exit": 12,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
   "flash_outcome_unknown": {
     "action": null,
     "case": "flash program, the Hub answers an outcome word this build does not know",
@@ -131,6 +142,10 @@
   },
   "internal": {
     "unreached": "a typed result that does not encode as JSON; no input makes one"
+  },
+  "interrupted": {
+    "pinned_by": "ctrl_c_during_a_read_ends_10_interrupted",
+    "unreached": "needs a signal to the opi-cli process"
   },
   "no_gdb_door": {
     "action": null,
@@ -267,6 +282,17 @@
     "reason": null,
     "target_state_uncertain": null
   },
+  "session_closed": {
+    "action": null,
+    "case": "semihosting, the session closes before the firmware exits",
+    "code": null,
+    "data": "object",
+    "detail": "null",
+    "exit": 9,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
   "session_controlled": {
     "action": null,
     "case": "gdb while another client holds control",
@@ -288,6 +314,10 @@
     "message": "string",
     "reason": null,
     "target_state_uncertain": null
+  },
+  "stdout_closed": {
+    "pinned_by": "a_reader_closing_stdout_ends_9_stdout_closed",
+    "unreached": "needs the reader of opi-cli's stdout to leave during a run"
   },
   "target_state_uncertain": {
     "action": null,

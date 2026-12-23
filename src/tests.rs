@@ -60,7 +60,7 @@ const CONTRACT_CODES: [(i32, &str, u8); 26] = [
 ];
 
 #[test]
-fn the_exit_table_is_0_to_11_in_order_with_the_row_3_names() {
+fn the_exit_table_is_0_to_12_in_order_with_the_row_3_names() {
     let names: Vec<(u8, &str)> = TABLE
         .iter()
         .map(|(exit, name, _)| (exit.code(), *name))
@@ -80,6 +80,7 @@ fn the_exit_table_is_0_to_11_in_order_with_the_row_3_names() {
             (9, "uncertain"),
             (10, "cancelled"),
             (11, "retry_safe"),
+            (12, "firmware_failed"),
         ]
     );
     assert!(TABLE.iter().all(|(_, _, meaning)| !meaning.is_empty()));

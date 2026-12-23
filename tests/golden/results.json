@@ -680,6 +680,28 @@
       }
     }
   },
+  "opi semihosting": {
+    "cases": [
+      "fake Hub, the firmware exits with success"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "bytes": {
+          "stderr": "number",
+          "stdout": "number"
+        },
+        "exit": {
+          "success": "boolean"
+        },
+        "lost": "number",
+        "next": "number",
+        "session_id": "string",
+        "unsupported": "number"
+      },
+      "schema": "string"
+    }
+  },
   "opi session attach": {
     "cases": [
       "scripted probe, target named"
