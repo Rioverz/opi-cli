@@ -192,7 +192,8 @@ async fn a_probe_lost_while_watching_shows_recovering_then_detached_and_the_watc
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_probe_lost_and_recovered_while_watching_shows_it_and_the_watch_goes_on() {
-    // opi-hub order on worker loss is recovered, recovering, halted
+    // opi-hub order on worker loss is recovered, recovering, running (a rebuild attaches
+    // without reset)
     // Allow one crash rebuild
     let hub = tuned_hub(
         &["crash-on-read"],
@@ -214,7 +215,7 @@ async fn a_probe_lost_and_recovered_while_watching_shows_it_and_the_watch_goes_o
     let recovered = text.until_line(|line| feed_line(line, "recovered:"));
     assert!(recovered.contains("(target epoch "), "{recovered}");
     text.until_line(|line| feed_line(line, "state recovering"));
-    text.until_line(|line| feed_line(line, "state halted"));
+    text.until_line(|line| feed_line(line, "state running"));
     // Watch goes on
     assert!(text.child.try_wait().unwrap().is_none());
     gdb.close().await;
