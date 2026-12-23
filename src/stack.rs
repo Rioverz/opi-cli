@@ -51,8 +51,14 @@ async fn load(
     elf: &Path,
 ) -> Result<DebugLoadDebugInfoResult, Failure> {
     let bytes = std::fs::read(elf).map_err(|error| unreadable(elf, error))?;
+    // In pieces, so an ELF of any size fits the hub request limit
+    let upload = client
+        .upload(bytes.as_slice())
+        .await
+        .map_err(|error| Failure::client(&error))?;
+    // The load uses the upload up, a refused one is discarded next call
     let leased = lease::with_control(client, id, async |session: &Session<'_>| {
-        session.load_debug_info(&bytes).await
+        session.load_debug_info_upload(upload).await
     })
     .await?;
     if let Some(failure) = &leased.release_failure {

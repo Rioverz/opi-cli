@@ -107,8 +107,8 @@ Ctrl-C (Ctrl-Break on Windows) or SIGTERM acts in two stages.
 
 ### Before the request is sent
 
-While connecting, picking the session, at a question or taking control, it ends the run with nothing sent. The exit is
-0, and the output is `{"ended": "interrupted"}` under `--json` or `flash interrupted: nothing was sent` in text.
+While connecting, picking the session, at a question or taking control, it ends the run with nothing flashed. The exit
+is 0, and the output is `{"ended": "interrupted"}` under `--json` or `flash interrupted: nothing was flashed` in text.
 
 ### After the request is sent
 
