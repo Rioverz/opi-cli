@@ -1236,7 +1236,7 @@ dependencies = [
 [[package]]
 name = "opi-client"
 version = "0.9.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=35e16926116a6a7f57289d7bde5a3a28337cb3ff#35e16926116a6a7f57289d7bde5a3a28337cb3ff"
+source = "git+https://github.com/Rioverz/opi-hub?rev=ac50fa81165e7c3a38844d5766308d69fc0b8c5c#ac50fa81165e7c3a38844d5766308d69fc0b8c5c"
 dependencies = [
  "futures-util",
  "opi-crash",
@@ -1254,7 +1254,7 @@ dependencies = [
 [[package]]
 name = "opi-crash"
 version = "0.9.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=35e16926116a6a7f57289d7bde5a3a28337cb3ff#35e16926116a6a7f57289d7bde5a3a28337cb3ff"
+source = "git+https://github.com/Rioverz/opi-hub?rev=ac50fa81165e7c3a38844d5766308d69fc0b8c5c#ac50fa81165e7c3a38844d5766308d69fc0b8c5c"
 dependencies = [
  "backtrace",
  "findshlibs",
@@ -1267,7 +1267,7 @@ dependencies = [
 [[package]]
 name = "opi-hub"
 version = "0.9.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=35e16926116a6a7f57289d7bde5a3a28337cb3ff#35e16926116a6a7f57289d7bde5a3a28337cb3ff"
+source = "git+https://github.com/Rioverz/opi-hub?rev=ac50fa81165e7c3a38844d5766308d69fc0b8c5c#ac50fa81165e7c3a38844d5766308d69fc0b8c5c"
 dependencies = [
  "base64 0.22.1",
  "fs4",
@@ -1297,7 +1297,7 @@ dependencies = [
 [[package]]
 name = "opi-identity"
 version = "0.9.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=35e16926116a6a7f57289d7bde5a3a28337cb3ff#35e16926116a6a7f57289d7bde5a3a28337cb3ff"
+source = "git+https://github.com/Rioverz/opi-hub?rev=ac50fa81165e7c3a38844d5766308d69fc0b8c5c#ac50fa81165e7c3a38844d5766308d69fc0b8c5c"
 dependencies = [
  "opi-crash",
  "rcgen",
@@ -1311,7 +1311,7 @@ dependencies = [
 [[package]]
 name = "opi-os-security"
 version = "0.9.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=35e16926116a6a7f57289d7bde5a3a28337cb3ff#35e16926116a6a7f57289d7bde5a3a28337cb3ff"
+source = "git+https://github.com/Rioverz/opi-hub?rev=ac50fa81165e7c3a38844d5766308d69fc0b8c5c#ac50fa81165e7c3a38844d5766308d69fc0b8c5c"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -1319,7 +1319,7 @@ dependencies = [
 [[package]]
 name = "opi-protocol"
 version = "0.9.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=35e16926116a6a7f57289d7bde5a3a28337cb3ff#35e16926116a6a7f57289d7bde5a3a28337cb3ff"
+source = "git+https://github.com/Rioverz/opi-hub?rev=ac50fa81165e7c3a38844d5766308d69fc0b8c5c#ac50fa81165e7c3a38844d5766308d69fc0b8c5c"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -1329,7 +1329,7 @@ dependencies = [
 [[package]]
 name = "opi-spawn"
 version = "0.9.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=35e16926116a6a7f57289d7bde5a3a28337cb3ff#35e16926116a6a7f57289d7bde5a3a28337cb3ff"
+source = "git+https://github.com/Rioverz/opi-hub?rev=ac50fa81165e7c3a38844d5766308d69fc0b8c5c#ac50fa81165e7c3a38844d5766308d69fc0b8c5c"
 dependencies = [
  "opi-protocol",
 ]
@@ -1337,7 +1337,7 @@ dependencies = [
 [[package]]
 name = "opi-symbols"
 version = "0.9.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=35e16926116a6a7f57289d7bde5a3a28337cb3ff#35e16926116a6a7f57289d7bde5a3a28337cb3ff"
+source = "git+https://github.com/Rioverz/opi-hub?rev=ac50fa81165e7c3a38844d5766308d69fc0b8c5c#ac50fa81165e7c3a38844d5766308d69fc0b8c5c"
 dependencies = [
  "object 0.39.1",
  "thiserror",
@@ -1346,7 +1346,7 @@ dependencies = [
 [[package]]
 name = "opi-target-catalog"
 version = "0.9.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=35e16926116a6a7f57289d7bde5a3a28337cb3ff#35e16926116a6a7f57289d7bde5a3a28337cb3ff"
+source = "git+https://github.com/Rioverz/opi-hub?rev=ac50fa81165e7c3a38844d5766308d69fc0b8c5c#ac50fa81165e7c3a38844d5766308d69fc0b8c5c"
 dependencies = [
  "bincode",
  "probe-rs",
@@ -1359,7 +1359,7 @@ dependencies = [
 [[package]]
 name = "opi-test-dial"
 version = "0.9.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=35e16926116a6a7f57289d7bde5a3a28337cb3ff#35e16926116a6a7f57289d7bde5a3a28337cb3ff"
+source = "git+https://github.com/Rioverz/opi-hub?rev=ac50fa81165e7c3a38844d5766308d69fc0b8c5c#ac50fa81165e7c3a38844d5766308d69fc0b8c5c"
 dependencies = [
  "futures-util",
  "opi-identity",
@@ -1454,7 +1454,7 @@ dependencies = [
 [[package]]
 name = "probe-rs"
 version = "0.32.0"
-source = "git+https://github.com/Rioverz/opi-engine?rev=82c61739a3fda4c2ace235ad1eea47218852ae9d#82c61739a3fda4c2ace235ad1eea47218852ae9d"
+source = "git+https://github.com/Rioverz/opi-engine?rev=1e921e74e87b5f9bb97d0457522c7efca43bb40e#1e921e74e87b5f9bb97d0457522c7efca43bb40e"
 dependencies = [
  "anyhow",
  "bincode",
@@ -1489,7 +1489,7 @@ dependencies = [
 [[package]]
 name = "probe-rs-target"
 version = "0.32.0"
-source = "git+https://github.com/Rioverz/opi-engine?rev=82c61739a3fda4c2ace235ad1eea47218852ae9d#82c61739a3fda4c2ace235ad1eea47218852ae9d"
+source = "git+https://github.com/Rioverz/opi-engine?rev=1e921e74e87b5f9bb97d0457522c7efca43bb40e#1e921e74e87b5f9bb97d0457522c7efca43bb40e"
 dependencies = [
  "base64 0.23.1",
  "bincode",

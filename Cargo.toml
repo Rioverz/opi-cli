@@ -18,14 +18,14 @@ clap_complete = "4.6.7"
 # ELF symbols in table order for the RTT control block lookup
 object = { version = "0.39.1", default-features = false, features = ["read_core", "elf", "std"] }
 # Client layer and contract types, pinned to one opi-hub commit
-opi-client = { git = "https://github.com/Rioverz/opi-hub", rev = "35e16926116a6a7f57289d7bde5a3a28337cb3ff" }
-opi-protocol = { git = "https://github.com/Rioverz/opi-hub", rev = "35e16926116a6a7f57289d7bde5a3a28337cb3ff" }
+opi-client = { git = "https://github.com/Rioverz/opi-hub", rev = "ac50fa81165e7c3a38844d5766308d69fc0b8c5c" }
+opi-protocol = { git = "https://github.com/Rioverz/opi-hub", rev = "ac50fa81165e7c3a38844d5766308d69fc0b8c5c" }
 # Panic hook and crash record, pinned to one opi-hub commit
-opi-crash = { git = "https://github.com/Rioverz/opi-hub", rev = "35e16926116a6a7f57289d7bde5a3a28337cb3ff" }
+opi-crash = { git = "https://github.com/Rioverz/opi-hub", rev = "ac50fa81165e7c3a38844d5766308d69fc0b8c5c" }
 # opi-hub key fingerprint and rotation, pinned to one opi-hub commit
-opi-identity = { git = "https://github.com/Rioverz/opi-hub", rev = "35e16926116a6a7f57289d7bde5a3a28337cb3ff" }
+opi-identity = { git = "https://github.com/Rioverz/opi-hub", rev = "ac50fa81165e7c3a38844d5766308d69fc0b8c5c" }
 # ELF symbol lookup for sym find, pinned to one opi-hub commit
-opi-symbols = { git = "https://github.com/Rioverz/opi-hub", rev = "35e16926116a6a7f57289d7bde5a3a28337cb3ff" }
+opi-symbols = { git = "https://github.com/Rioverz/opi-hub", rev = "ac50fa81165e7c3a38844d5766308d69fc0b8c5c" }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.157"
 # Forced hub stop reads and ends processes, diagnostics reads OS info
@@ -50,13 +50,13 @@ nix = { version = "0.31.3", features = ["term"] }
 
 [dev-dependencies]
 # Real hub with scripted worker in test process
-opi-hub = { git = "https://github.com/Rioverz/opi-hub", rev = "35e16926116a6a7f57289d7bde5a3a28337cb3ff", features = ["test-support"] }
+opi-hub = { git = "https://github.com/Rioverz/opi-hub", rev = "ac50fa81165e7c3a38844d5766308d69fc0b8c5c", features = ["test-support"] }
 # Scripted worker program as in opi-client tests
-opi-spawn = { git = "https://github.com/Rioverz/opi-hub", rev = "35e16926116a6a7f57289d7bde5a3a28337cb3ff", features = ["test-support"] }
+opi-spawn = { git = "https://github.com/Rioverz/opi-hub", rev = "ac50fa81165e7c3a38844d5766308d69fc0b8c5c", features = ["test-support"] }
 # TestElf builder for sym tests
-opi-symbols = { git = "https://github.com/Rioverz/opi-hub", rev = "35e16926116a6a7f57289d7bde5a3a28337cb3ff", features = ["test-support"] }
+opi-symbols = { git = "https://github.com/Rioverz/opi-hub", rev = "ac50fa81165e7c3a38844d5766308d69fc0b8c5c", features = ["test-support"] }
 # Crash-record test helpers, pinned to one opi-hub commit
-opi-crash = { git = "https://github.com/Rioverz/opi-hub", rev = "35e16926116a6a7f57289d7bde5a3a28337cb3ff", features = ["test-support"] }
+opi-crash = { git = "https://github.com/Rioverz/opi-hub", rev = "ac50fa81165e7c3a38844d5766308d69fc0b8c5c", features = ["test-support"] }
 futures-util = "0.3.31"
 tempfile = "3.22.0"
 tokio = { version = "1.47.1", features = ["macros", "net", "rt-multi-thread", "time"] }
