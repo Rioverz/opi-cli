@@ -17,8 +17,7 @@ use common::hub::{
     session_detached, stderr, stdout, tls_listener, unanswered, unknown_session, url_of,
 };
 use common::{
-    FILL_WAIT, SECOND_SIGNAL_GAP, SIGNAL_MARGIN, document, ended_within, interrupt, last_document,
-    opi_command, own_process_group,
+    SIGNAL_MARGIN, document, ended_within, interrupt, last_document, opi_command, own_process_group,
 };
 use serde_json::{Value, json};
 
@@ -818,6 +817,8 @@ async fn two_signals_close_together_during_a_read_end_10() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_second_signal_while_stdout_is_full_ends_10() {
+    use common::{FILL_WAIT, SECOND_SIGNAL_GAP};
+
     let signals: [fn(&Child); 2] = [interrupt, common::terminate];
     for signal in signals {
         let flood = "x".repeat(FLOOD_BYTES - 1) + "\n";
