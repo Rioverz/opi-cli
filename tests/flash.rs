@@ -23,11 +23,14 @@ use common::{
 use opi_cli::out::QUEUE_BATCHES;
 use opi_client::Event;
 use opi_hub::{CommandDeadlines, SupervisorConfig};
+use opi_protocol::MAX_REQUEST_MESSAGE_BYTES;
 use opi_protocol::TargetTransport;
 use serde_json::{Value, json};
 
 /// F072 main flash size of 128 KiB
 const MAIN_FLASH_BYTES: usize = 131_072;
+/// Raw bytes of one whole request message: base64 makes them too large to go inline, so only an upload carries them
+const OVER_ONE_REQUEST: usize = MAX_REQUEST_MESSAGE_BYTES;
 /// Base of the second flash region of scenario second-flash-region
 const SECOND_REGION_BASE: &str = "0x08100000";
 
@@ -420,6 +423,91 @@ async fn the_bench_targets_whole_main_flash_goes_through_one_call() {
     hub.shutdown().await;
 }
 
+/// Over the old one-request limit the image goes up by upload and is written whole
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_image_over_the_old_request_limit_is_written_whole_by_upload() {
+    let dir = temp_dir();
+    let hub = logging_hub("success", &dir.path().join("commands.log")).await;
+    let url = url_of(&hub);
+    unowned_session(&url, TARGET, Some(TargetTransport::Jtag), true).await;
+    let image = dir.path().join("large.bin");
+    let bytes: Vec<u8> = (0..OVER_ONE_REQUEST)
+        .map(|at| u8::try_from(at % 251).unwrap())
+        .collect();
+    std::fs::write(&image, &bytes).unwrap();
+
+    let output = opi_at(
+        &url,
+        &[
+            "--json",
+            "flash",
+            "program",
+            image.to_str().unwrap(),
+            "--base-address",
+            FLASH,
+        ],
+    )
+    .await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let result = &lines(&output).pop().unwrap()["result"];
+    assert_eq!(result["outcome"], "verified", "{result}");
+    // The scripted worker reports the length of the file opi-hub staged
+    assert_eq!(result["bytes_written"], json!(bytes.len()), "{result}");
+    hub.shutdown().await;
+}
+
+/// The program names its upload, sends no image inline, and the upload is discarded after
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_program_names_its_upload_and_discards_it_after() {
+    let dir = temp_dir();
+    let image = image(dir.path());
+    let mut answers = session_answers();
+    answers.push(("flash.program", flash_answer("verified", &[])));
+    let (url, requests) = recording_hub(true, answers).await;
+
+    let output = opi_at(
+        &url,
+        &[
+            "--json",
+            "flash",
+            "program",
+            image.to_str().unwrap(),
+            "--format",
+            "raw",
+            "--base-address",
+            FLASH,
+        ],
+    )
+    .await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let sent = common::hub::methods(&requests);
+    let at = |method: &str| sent.iter().position(|sent| sent == method);
+    let (created, program, discarded) = (
+        at("upload.create"),
+        at("flash.program"),
+        at("upload.discard"),
+    );
+    assert!(
+        created.is_some() && created < program && program < discarded,
+        "{sent:?}"
+    );
+    let programs = params_of(&requests, "flash.program");
+    assert_eq!(programs.len(), 1, "{programs:?}");
+    assert_eq!(
+        programs[0]["upload"],
+        common::hub::STUB_UPLOAD,
+        "{programs:?}"
+    );
+    assert!(programs[0].get("image").is_none(), "{programs:?}");
+    let discards = params_of(&requests, "upload.discard");
+    assert_eq!(discards.len(), 1, "{discards:?}");
+    assert_eq!(
+        discards[0]["upload_id"],
+        common::hub::STUB_UPLOAD,
+        "{discards:?}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn no_hub_exits_3_for_both_flash_commands() {
     let dir = temp_dir();
@@ -594,6 +682,9 @@ async fn stopping_flash_hub() -> String {
                         "session.subscribe" => json!({"generated_at_ms": 1, "event_seq": 1,
                             "sessions": [{"status": status, "capabilities": capabilities()}]}),
                         "session.acquire_control" => control_granted(),
+                        // The image goes up first; the hub stops at the program
+                        "upload.create" => json!({"upload_id": common::hub::STUB_UPLOAD}),
+                        "upload.append" => json!({"length": 4}),
                         "flash.program" => {
                             let notice = json!({"jsonrpc": "2.0", "method": "hub.stopping",
                                 "params": {"stop": {"forced": true,

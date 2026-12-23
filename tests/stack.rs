@@ -10,11 +10,14 @@ use common::hub::{
     recording_hub, session_answers, state_refusal, stderr, stdout, unowned_session, url_of,
 };
 use common::{document, opi, temp_dir};
+use opi_protocol::MAX_REQUEST_MESSAGE_BYTES;
 use serde_json::{Value, json};
 
 const MORE_FRAMES: &str = "more frames may follow; --max-frames raises the limit (at most 256)";
 const HALT_HINT: &str = "halt it first: opi debug halt";
 const ELF_HINT: &str = "pass --elf with the ELF you flashed";
+/// Raw bytes of one whole request message: base64 makes them too large to go inline, so only an upload carries them
+const OVER_ONE_REQUEST: usize = MAX_REQUEST_MESSAGE_BYTES;
 
 // File the scripted worker loads (it checks the ELF magic only)
 fn elf_file(dir: &Path) -> PathBuf {
@@ -188,12 +191,45 @@ async fn a_load_is_sent_between_taking_and_giving_back_control() {
     assert_eq!(
         sent[picked.unwrap() + 1..],
         [
+            // The ELF goes up first, the load names it inside the lease
+            "upload.create",
+            "upload.append",
             "session.acquire_control",
             "debug.load_debug_info",
+            // A refused load leaves the upload owed; the next call (the release) discards it first
+            "upload.discard",
             "session.release_control"
         ],
         "{sent:?}"
     );
+}
+
+/// An ELF over the old one-request limit is loaded whole by upload
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_elf_over_the_old_request_limit_is_loaded_whole_by_upload() {
+    let dir = temp_dir();
+    let hub = logging_hub("success", &dir.path().join("commands.log")).await;
+    let url = url_of(&hub);
+    unowned_session(&url, TARGET, None, true).await;
+    assert_eq!(code(&opi_at(&url, &["debug", "halt"]).await), Some(0));
+    let elf = dir.path().join("large.elf");
+    let mut bytes = b"\x7fELF\x01\x01\x01\x00".to_vec();
+    bytes.extend((bytes.len()..OVER_ONE_REQUEST).map(|at| u8::try_from(at % 251).unwrap()));
+    std::fs::write(&elf, &bytes).unwrap();
+
+    let output = opi_at(&url, &["--json", "stack", "--elf", elf.to_str().unwrap()]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let loaded = document(&output);
+    assert_eq!(
+        loaded["result"]["loaded"],
+        json!({"elf_bytes": bytes.len()}),
+        "{loaded}"
+    );
+    assert!(
+        !loaded["result"]["frames"].as_array().unwrap().is_empty(),
+        "{loaded}"
+    );
+    hub.shutdown().await;
 }
 
 // Bad limit or file is a usage error, nothing loaded or walked

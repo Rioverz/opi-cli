@@ -65,10 +65,19 @@ pub async fn program(
         &status,
     )?]))
     .await;
+    // In pieces, so an image of any size fits the hub request limit
+    let Some(upload) = end
+        .before(client.upload(image.as_slice()))
+        .await
+        .transpose()
+        .map_err(|error| Failure::client(&error))?
+    else {
+        return Ok(interrupted());
+    };
     // Omitted verify means opi-hub default
     let verify = asked.no_verify.then_some(false);
     let base = asked.base_address;
-    let resend = image.clone();
+    let held = &upload;
     let mut watching = Watching::new(connected, options, out, &status, Method::FlashProgram);
     let leased = send_accepting(
         &mut watching,
@@ -78,15 +87,20 @@ pub async fn program(
         json,
         out,
         end,
-        async move |session: Session<'_>| session.program(format, image, base, verify).await,
+        async move |session: Session<'_>| session.program_upload(format, held, base, verify).await,
         async move |session: Session<'_>, acceptance| {
             session
-                .program_accepted(format, resend, base, verify, acceptance)
+                .program_upload_accepted(format, held, base, verify, acceptance)
                 .await
         },
     )
-    .await?;
-    let Some(leased) = leased else {
+    .await;
+    // Only after a known outcome, a hung hub must not hold back exit 9
+    // A failed discard is left: opi-hub drops the upload at disconnect
+    if let Ok(Some(_)) = &leased {
+        upload.discard().await.ok();
+    }
+    let Some(leased) = leased? else {
         return Ok(interrupted());
     };
     finish("flash program", &leased, out).await
@@ -713,7 +727,7 @@ fn unknown_outcome(error: &ClientError) -> Option<Failure> {
 pub(crate) fn interrupted() -> Rendered {
     Rendered {
         json: serde_json::json!({"ended": Ended::Interrupted.name()}),
-        human: "flash interrupted: nothing was sent\n".to_owned(),
+        human: "flash interrupted: nothing was flashed\n".to_owned(),
     }
 }
 

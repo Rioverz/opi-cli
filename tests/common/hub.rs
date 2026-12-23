@@ -839,7 +839,27 @@ pub fn session_answers() -> Vec<(&'static str, Value)> {
     let mut answers = listing(&[status]);
     answers.extend([("session.subscribe", subscribed())]);
     answers.extend(control_answers());
+    answers.extend(upload_answers());
     answers
+}
+
+/// Upload number the scripted hub gives
+pub const STUB_UPLOAD: u64 = 7;
+
+/// Scripted answers of one upload: a file goes up in pieces before a flash or load
+fn upload_answers() -> [(&'static str, Value); 3] {
+    [
+        (
+            "upload.create",
+            json!({"result": {"upload_id": STUB_UPLOAD}}),
+        ),
+        // The length is the client's next offset only; the scripted hub checks none
+        ("upload.append", json!({"result": {"length": 4}})),
+        (
+            "upload.discard",
+            json!({"result": {"upload_id": STUB_UPLOAD}}),
+        ),
+    ]
 }
 
 /// Scripted answers: this negotiate, the session answers, then these

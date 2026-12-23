@@ -102,7 +102,8 @@ A failure the client finds itself has `"code": null` and one of these names:
   - `connection_closed`: the connection to the hub was lost during a call (it closed, or the hub answered nothing
     for 60 s), a watch could not subscribe again, or `opi rtt` read calls waited 60 s with no answer (exit 3).
   - `hub_stopped`: the hub stopped during a call; the message names the cause (exit 3).
-  - `timeout`: the hub did not answer a call in time (exit 7); a flash exits 9 `outcome_unknown` instead. For a
+  - `timeout`: the hub did not answer a call in time (exit 7); a flash exits 9 `outcome_unknown` instead, but a
+    piece of a flash's upload that times out exits 7, before anything is flashed. For a
     command that changes the target or a session, the call may have run: `target_state_uncertain` is true.
   - `verify_failed`: a flash verify, or an `opi mem write --verify` read-back, found bytes that differ (exit 8).
   - `unreadable_file`, `not_elf`, `no_symbol_table`: a file `opi log show`, `opi sym find` or `opi rtt --elf`
