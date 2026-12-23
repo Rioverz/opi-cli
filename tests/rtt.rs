@@ -42,6 +42,13 @@ const CLOSE_END: Duration = Duration::from_millis(500);
 const ECHO_BOUND: Duration = Duration::from_millis(2500);
 /// Echo in the ring until the run reads it, one read wait plus margin
 const ECHO_GRACE: Duration = Duration::from_secs(2);
+/// Line written to the target until printed: well inside the 1000 ms read wait, with
+/// margin over the scripted hub's 100 ms status poll that drains the echo
+const PROMPT_BOUND: Duration = Duration::from_millis(700);
+/// Wait of every read after the first, in ms
+const READ_WAIT_MS: u64 = 1000;
+/// Idle of every read after the first, in ms
+const READ_IDLE_MS: u64 = 1;
 /// 40 bytes, so three writes of at most 16 bytes
 const LONG_LINE: &str = "0123456789abcdefghijklmnopqrstuvwxyzABC\n";
 
@@ -402,6 +409,89 @@ async fn input_is_echoed_and_a_long_line_goes_in_three_writes_within_the_bound()
     assert!(elapsed < ECHO_BOUND, "echo took {elapsed:?}");
     assert_eq!(run.text(), format!("hello\n{LONG_LINE}"));
     assert_eq!(writes(&log) - before, 3);
+    let ended = run.interrupt(LINE_BOUND).await;
+    assert_eq!(ended.code, Some(0), "{}", ended.stderr);
+    hub.shutdown().await;
+}
+
+/// The `rtt.read` params of an `opi rtt` run on a scripted hub: a read with no text,
+/// one with a line, then a refusal that ends the run
+async fn read_params(words: &[&str]) -> Vec<Value> {
+    let (url, requests) = recording_hub(
+        true,
+        vec![
+            ("rtt.subscribe", rtt_subscribed()),
+            ("rtt.read", rtt_text("", 0)),
+            ("rtt.read", rtt_text("one\n", 4)),
+            ("rtt.read", unknown_session()),
+        ],
+    )
+    .await;
+    let mut args = vec!["--json", "rtt", "--session", STUB_SESSION];
+    args.extend_from_slice(words);
+    let output = opi_at(&url, &args).await;
+    let reads = params_of(&requests, "rtt.read");
+    assert_eq!(reads.len(), 3, "{words:?}: {output:?}");
+    reads
+}
+
+/// A read that waits 1000 ms and answers 1 ms after the last new text
+fn assert_follow_on(read: &Value) {
+    assert_eq!(read["wait_ms"], READ_WAIT_MS, "{read}");
+    assert_eq!(read["idle_ms"], READ_IDLE_MS, "{read}");
+}
+
+// the first read of the default start fixes latest with wait 0 and no idle;
+// every read after it waits 1000 ms with idle 1
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_default_start_reads_once_without_idle_then_every_read_sends_idle_1() {
+    let reads = read_params(&[]).await;
+    assert_eq!(reads[0]["from"], "latest", "{reads:?}");
+    assert_eq!(reads[0]["wait_ms"], 0, "{reads:?}");
+    assert!(reads[0].get("idle_ms").is_none(), "{reads:?}");
+    for read in &reads[1..] {
+        assert_follow_on(read);
+    }
+}
+
+// with a start the run need not fix, every read sends idle 1
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn from_oldest_every_read_sends_idle_1() {
+    let reads = read_params(&["--from", "oldest"]).await;
+    assert_eq!(reads[0]["from"], "oldest", "{reads:?}");
+    for read in &reads {
+        assert_follow_on(read);
+    }
+}
+
+// a line the target writes once, then nothing, prints well inside the read
+// wait. Each line is written just after the previous one printed, so a new read has just
+// started and a read held to its wait would print it about 1000 ms later
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_line_written_once_prints_well_inside_the_read_wait() {
+    let (hub, url) = rtt_hub().await;
+    let id = unowned_session(&url, TARGET, None, false).await;
+    let args = [
+        "--session",
+        &id.to_string(),
+        "--channel",
+        "1",
+        "--input",
+        "--down-channel",
+        "0",
+    ];
+    let mut run = Run::with_stdin(&url, &args);
+    run.write(b"ready\n");
+    run.until("ready\n");
+    for line in ["first\n", "second\n"] {
+        let started = Instant::now();
+        run.write(line.as_bytes());
+        run.until(line);
+        let elapsed = started.elapsed();
+        eprintln!("{line:?} printed {elapsed:?} after it was written");
+        assert!(elapsed < PROMPT_BOUND, "{line:?} took {elapsed:?}");
+    }
+    assert_eq!(run.text(), "ready\nfirst\nsecond\n");
     let ended = run.interrupt(LINE_BOUND).await;
     assert_eq!(ended.code, Some(0), "{}", ended.stderr);
     hub.shutdown().await;
@@ -1473,6 +1563,52 @@ async fn a_paused_stdout_then_one_slow_read_does_not_end_the_run() {
     // The retry after one slow read: the paused time did not count
     requested_within(&requests, "rtt.read", answered + 2, SLOW_READ_BOUND).await;
     assert!(run.running(), "{}", run.stderr());
+    run.interrupt();
+    assert_eq!(run.ended(SIGNAL_MARGIN).code, Some(0));
+}
+
+/// Reads from this one on wait behind a full output queue, well past the
+/// short queue that still allows idle 1
+const STALLED_FROM: usize = 24;
+
+// a stdout that is not read fills the output queue, and the reads then send
+// no idle; once stdout reads again, the reads get idle 1 back
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stalled_stdout_reads_without_idle_and_gets_idle_1_back_when_it_drains() {
+    // A text past the pipe holds the writer, then every answer queues
+    let big = "x".repeat(PIPE_BYTES + 32_768);
+    let tick = |index: usize| rtt_text("tick\n", (big.len() + 5 * (index + 1)) as u64);
+    let mut answers = vec![rtt_text(&big, big.len() as u64)];
+    answers.extend((0..=QUEUE_BATCHES).map(tick));
+    let stalled = answers.len();
+    // The read sent as stdout resumes is slow: its resend, seconds later,
+    // finds the queue drained, and so does the read after it
+    answers.extend([unanswered(), tick(QUEUE_BATCHES + 1), unanswered()]);
+    let (url, requests) = pinging_hub(reads(answers.clone())).await;
+    let args = [
+        "--hub",
+        &url,
+        "rtt",
+        "--session",
+        STUB_SESSION,
+        "--from",
+        "oldest",
+    ];
+    let mut run = Stalled::start(&args, false, false);
+    requested_within(&requests, "rtt.read", stalled, LINE_BOUND).await;
+    tokio::time::sleep(BLOCKED_CHECK).await;
+    let reads = params_of(&requests, "rtt.read");
+    assert_eq!(reads.len(), stalled, "the run went on past a full queue");
+    assert_follow_on(&reads[0]);
+    for read in &reads[STALLED_FROM..] {
+        assert_eq!(read["wait_ms"], READ_WAIT_MS, "{read}");
+        assert!(read.get("idle_ms").is_none(), "{read}");
+    }
+
+    run.resume();
+    requested_within(&requests, "rtt.read", answers.len(), SLOW_READ_BOUND).await;
+    let reads = params_of(&requests, "rtt.read");
+    assert_follow_on(reads.last().unwrap());
     run.interrupt();
     assert_eq!(run.ended(SIGNAL_MARGIN).code, Some(0));
 }
