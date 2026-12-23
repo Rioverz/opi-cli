@@ -155,6 +155,8 @@ async fn resolve_sends_the_named_transport_and_null_without_the_option() {
         (&[][..], Value::Null),
         (&["--transport", "swd"][..], json!("swd")),
         (&["--transport", "jtag"][..], json!("jtag")),
+        (&["--transport", "cjtag"][..], json!("cjtag")),
+        (&["--transport", "cjtag_short"][..], json!("cjtag_short")),
     ] {
         let (url, seen) = recording_hub(true, refused_resolve()).await;
         let mut words = vec!["--json", "target", "resolve"];

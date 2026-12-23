@@ -1700,7 +1700,7 @@ fn every_transport_value_is_the_contracts_wire_name() {
             wire.as_str()
         })
         .collect();
-    assert_eq!(names, ["swd", "jtag"]);
+    assert_eq!(names, ["swd", "jtag", "cjtag", "cjtag_short"]);
 }
 
 /// Child that sleeps 30 s unless killed
