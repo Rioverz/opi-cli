@@ -1,0 +1,29 @@
+{
+  "error": {
+    "action": null,
+    "code": null,
+    "data": {
+      "bytes": {
+        "stderr": 0,
+        "stdout": 5
+      },
+      "exit": {
+        "exit_status": 3,
+        "reason": 131110,
+        "success": false
+      },
+      "lost": 0,
+      "next": 5,
+      "session_id": "sess-<id>",
+      "unsupported": 0
+    },
+    "detail": null,
+    "message": "the firmware reported a failure through semihosting SYS_EXIT",
+    "name": "firmware_failed",
+    "origin": null,
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "ok": false,
+  "schema": "opi-cli/1"
+}

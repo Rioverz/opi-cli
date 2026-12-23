@@ -39,6 +39,7 @@ Generated from `src/commands.rs`; do not edit by hand.
 - `opi flash erase`
 - `opi control force`
 - `opi rtt`
+- `opi semihosting`
 - `opi gdb`
 - `opi log show`
 - `opi sym find`

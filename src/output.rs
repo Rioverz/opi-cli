@@ -101,6 +101,7 @@ own_names! {
     BadResult => "bad_result",
     ConfirmationNeeded => "confirmation_needed",
     ConnectionClosed => "connection_closed",
+    FirmwareFailed => "firmware_failed",
     FlashOutcomeUnknown => "flash_outcome_unknown",
     HubAccess => "hub_access",
     HubExited => "hub_exited",
@@ -113,6 +114,7 @@ own_names! {
     HubStopped => "hub_stopped",
     HubUnreachable => "hub_unreachable",
     Internal => "internal",
+    Interrupted => "interrupted",
     NoGdbDoor => "no_gdb_door",
     NoProbe => "no_probe",
     NoSymbol => "no_symbol",
@@ -127,7 +129,9 @@ own_names! {
     ProbeNeeded => "probe_needed",
     ProtocolMismatch => "protocol_mismatch",
     SessionControlled => "session_controlled",
+    SessionClosed => "session_closed",
     SessionNeeded => "session_needed",
+    StdoutClosed => "stdout_closed",
     TargetStateUncertain => "target_state_uncertain",
     Timeout => "timeout",
     Transport => "transport",
@@ -548,14 +552,27 @@ impl Failure {
 
     /// RTT reading connection lost or no read answered, cause kept
     pub fn rtt_closed(error: &ClientError, read_timeout: Duration) -> Self {
+        Self::reading_closed(error, "RTT reading", read_timeout)
+    }
+
+    /// Reading connection lost or no read answered, `what` names it
+    pub(crate) fn reading_closed(error: &ClientError, what: &str, read_timeout: Duration) -> Self {
         Self::own(
             Exit::Hub,
             OwnName::ConnectionClosed,
-            format!(
-                "RTT reading stopped: {}",
-                lost_connection(error, read_timeout)
-            ),
+            format!("{what} stopped: {}", lost_connection(error, read_timeout)),
         )
+    }
+
+    /// Firmware error exit by semihosting, exit 12, run document as data
+    pub(crate) fn firmware_failed(document: Value) -> Self {
+        let mut failure = Self::own(
+            Exit::FirmwareFailed,
+            OwnName::FirmwareFailed,
+            "the firmware reported a failure through semihosting SYS_EXIT".to_owned(),
+        );
+        failure.data = Some(document);
+        failure
     }
 
     /// RTT down channel took no byte until give-up

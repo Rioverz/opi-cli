@@ -39,6 +39,8 @@ const ERRORS: &str = "tests/golden/errors.json";
 const ENVIRONMENT: &str = "tests/golden/environment.json";
 /// Schema identifier of every document
 const SCHEMA: &str = "opi-cli/1";
+/// `SYS_EXIT` reason `ADP_Stopped_ApplicationExit`, the only one the hub sends with an exit status
+const ADP_STOPPED_APPLICATION_EXIT: u32 = 0x20026;
 /// Session id no opi-hub opened
 const UNKNOWN_SESSION: &str = "sess-ffffffffffffffffffffffffffffffff";
 
@@ -362,6 +364,24 @@ async fn on_other_hubs(results: &mut Results) {
     let url = fake_hub(accepted(), vec![("session.detach", answer)]).await;
     let output = opi_at(&url, &["--json", "session", "detach"]).await;
     results.record("opi session detach", "fake Hub, released halted", &output);
+
+    // Semihosting whose read answers with the firmware's success exit (no reason) and no text
+    let exit = json!({"success": true});
+    let url = fake_hub(
+        accepted(),
+        vec![(
+            "semihosting.read",
+            json!({"result": {"text": "", "stream": "stdout", "next": 0, "lost": 0,
+                "unsupported": 0, "stopped": "idle", "exit": exit}}),
+        )],
+    )
+    .await;
+    let output = opi_at(&url, &["--json", "semihosting", "--session", STUB_SESSION]).await;
+    results.record(
+        "opi semihosting",
+        "fake Hub, the firmware exits with success",
+        &output,
+    );
 
     // Breakpoints and watchpoints on their scripted scenarios
     for (scenario, steps) in [
@@ -905,6 +925,29 @@ async fn flash_outcome_unknown(failures: &mut Failures, image: &str) {
         )
         .await,
     );
+    // Semihosting: the hub's read answers with the firmware's error exit
+    let exit = json!({"success": false, "reason": ADP_STOPPED_APPLICATION_EXIT, "exit_status": 3});
+    let url = fake_hub(
+        accepted(),
+        vec![(
+            "semihosting.read",
+            json!({"result": {"text": "", "stream": "stdout", "next": 0, "lost": 0,
+                "unsupported": 0, "stopped": "idle", "exit": exit}}),
+        )],
+    )
+    .await;
+    failures.record(
+        "firmware_failed",
+        "semihosting, the firmware exits with an error",
+        &opi_at(&url, &["--json", "semihosting", "--session", STUB_SESSION]).await,
+    );
+    // Semihosting: the session closes before the firmware exits
+    let url = fake_hub(accepted(), vec![("semihosting.read", unknown_session())]).await;
+    failures.record(
+        "session_closed",
+        "semihosting, the session closes before the firmware exits",
+        &opi_at(&url, &["--json", "semihosting", "--session", STUB_SESSION]).await,
+    );
 }
 
 /// Files and flags, no hub contact
@@ -997,6 +1040,16 @@ fn unreached(failures: &mut Failures) {
         "timeout",
         "needs the client's call deadline to pass; the RTT down channel's 10 s give-up names it in a note",
         Some("a_full_down_channel_is_timeout_naming_the_channel"),
+    );
+    failures.unreached(
+        "interrupted",
+        "needs a signal to the opi-cli process",
+        Some("ctrl_c_during_a_read_ends_10_interrupted"),
+    );
+    failures.unreached(
+        "stdout_closed",
+        "needs the reader of opi-cli's stdout to leave during a run",
+        Some("a_reader_closing_stdout_ends_9_stdout_closed"),
     );
     failures.unreached(
         "internal",

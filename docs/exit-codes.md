@@ -16,3 +16,4 @@ Generated from `src/exit_codes.rs` (`TABLE`); do not edit by hand.
 | 9 | `uncertain` | the outcome or the target's state is not known |
 | 10 | `cancelled` | the operation was cancelled |
 | 11 | `retry_safe` | opi-hub says this exact call can be sent again; JSON action tells now from after a wait |
+| 12 | `firmware_failed` | the firmware reported a failure through semihosting `SYS_EXIT` |

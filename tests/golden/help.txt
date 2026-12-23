@@ -18,6 +18,7 @@ Commands:
   flash        The target's flash; needs control, taken if no one holds it
   control      Who controls a session
   rtt          Print a session's RTT text as it arrives, until Ctrl-C; --input also sends stdin to the target
+  semihosting  Print the firmware's semihosting console text as it arrives, until it exits; an error exit gives exit 12
   gdb          Print the line that connects GDB to a probe's session; opens one if none
   log          The session files opi-hub saves; never contacts a hub
   sym          Symbols in an ELF file; never contacts an opi-hub
@@ -229,6 +230,9 @@ Options:
 
       --speed <KHZ>
           Probe clock in kHz (default: the probe's own clock)
+
+      --semihosting
+          Serve the firmware's semihosting console output; for debug builds only: without a debugger such a firmware stops at its first call
 
   -h, --help
           Print help (see a summary with '-h')
@@ -843,6 +847,19 @@ Options:
       --down-channel <N>             The down channel stdin goes to; default: --channel
       --elf <FILE>                   The image's ELF, which gives the control block address; no RAM scan
       --control-block <ADDRESS>      The control block's address, decimal or 0x hex; no RAM scan
+  -h, --help                         Print help
+  -V, --version                      Print version
+
+$ opi semihosting --help
+Print the firmware's semihosting console text as it arrives, until it exits; an error exit gives exit 12
+
+Usage: opi semihosting [OPTIONS]
+
+Options:
+      --json                         Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>                 The session, by default the only usable one, see docs/hub-and-sessions.md
+      --from <latest|oldest|OFFSET>  Where to start: oldest for all opi-hub kept, latest for what comes next, or a byte offset [default: oldest]
+      --client-id <NAME>             The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help                         Print help
   -V, --version                      Print version
 

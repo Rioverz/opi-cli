@@ -25,6 +25,7 @@ mod probe;
 mod reg;
 mod remember;
 mod rtt;
+mod semihosting;
 mod session;
 mod stack;
 mod sym;
@@ -57,6 +58,7 @@ use crate::session::Ended;
 enum LongRun {
     Watch,
     Rtt,
+    Semihosting,
     Flash,
 }
 
@@ -166,6 +168,7 @@ async fn execute(cli: &Cli, environment: &Environment, out: &Out) -> Result<Rend
             verb: SessionVerb::Watch { .. },
         } => (Start::Never, Some(LongRun::Watch)),
         Command::Rtt(_) => (Start::Never, Some(LongRun::Rtt)),
+        Command::Semihosting(_) => (Start::Never, Some(LongRun::Semihosting)),
         Command::Hub {
             verb:
                 HubVerb::Start {
@@ -246,6 +249,7 @@ async fn connect_or_cut(
         // A second signal never turns a sent flash into exit 0
         match long_run {
             LongRun::Flash => tokio::spawn(flash::exit_on_second(EndSignal::new())),
+            LongRun::Semihosting => tokio::spawn(semihosting::exit_on_second(EndSignal::new())),
             LongRun::Watch | LongRun::Rtt => tokio::spawn(end::exit_on_second(EndSignal::new())),
         };
     }
@@ -254,12 +258,15 @@ async fn connect_or_cut(
         .before(life::connect(environment, flag, options, start))
         .await
     else {
-        return Ok(Err(match long_run {
-            Some(LongRun::Rtt) => rtt::cut(None, cli.global.json, out).await,
-            Some(LongRun::Flash) => flash::interrupted(),
+        let cut = match long_run {
+            Some(LongRun::Rtt) => Ok(rtt::cut(None, cli.global.json, out).await),
+            // No firmware verdict, so never exit 0
+            Some(LongRun::Semihosting) => Err(semihosting::interrupted(out).await),
+            Some(LongRun::Flash) => Ok(flash::interrupted()),
             // Unreachable for None, whose end listens to nothing
-            Some(LongRun::Watch) | None => session::final_document(&Ended::Interrupted, 0),
-        }));
+            Some(LongRun::Watch) | None => Ok(session::final_document(&Ended::Interrupted, 0)),
+        };
+        return cut.map(Err);
     };
     let connected = connected?;
     warn_bounds(&connected.client, out).await;
@@ -366,6 +373,10 @@ async fn dispatch(
                 end,
             )
             .await
+        }
+        Command::Semihosting(args) => {
+            let read_cap = options.liveness.read_timeout;
+            semihosting::run(client, args, read_cap, cli.global.json, out, end).await
         }
         Command::Gdb(args) => {
             let client_id = cli.global.client_id.as_deref();

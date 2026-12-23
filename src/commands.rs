@@ -116,6 +116,11 @@ pub enum Command {
     },
     /// Print a session's RTT text as it arrives, until Ctrl-C; --input also sends stdin to the target
     Rtt(RttArgs),
+    #[command(
+        about = "Print the firmware's semihosting console text as it arrives, until it exits; an error \
+                 exit gives exit 12"
+    )]
+    Semihosting(SemihostingArgs),
     /// Print the line that connects GDB to a probe's session; opens one if none
     Gdb(GdbArgs),
     /// The session files opi-hub saves; never contacts a hub
@@ -291,6 +296,12 @@ pub struct AttachArgs {
     /// Probe clock in kHz (default: the probe's own clock)
     #[arg(long, value_name = "KHZ")]
     pub speed: Option<u32>,
+    #[arg(
+        long,
+        help = "Serve the firmware's semihosting console output; for debug builds only: without a \
+                debugger such a firmware stops at its first call"
+    )]
+    pub semihosting: bool,
 }
 
 /// Session flag
@@ -730,6 +741,21 @@ pub struct RttArgs {
     /// The control block's address, decimal or 0x hex; no RAM scan
     #[arg(long, value_name = "ADDRESS", value_parser = number::u64_value)]
     pub control_block: Option<u64>,
+}
+
+/// `opi semihosting`
+#[derive(Debug, Args)]
+pub struct SemihostingArgs {
+    #[command(flatten)]
+    pub session: SessionArg,
+    #[arg(
+        long,
+        value_name = "latest|oldest|OFFSET",
+        default_value = "oldest",
+        value_parser = parse_from,
+        help = "Where to start: oldest for all opi-hub kept, latest for what comes next, or a byte offset"
+    )]
+    pub from: RttFrom,
 }
 
 /// Parse RTT start word or byte offset

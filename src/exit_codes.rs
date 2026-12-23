@@ -1,4 +1,4 @@
-//! Exit codes 0 to 11 and contract error code map
+//! Exit codes 0 to 12 and contract error code map
 
 use std::fmt::Write;
 
@@ -20,6 +20,7 @@ pub enum Exit {
     Uncertain,
     Cancelled,
     RetrySafe,
+    FirmwareFailed,
 }
 
 impl Exit {
@@ -38,6 +39,7 @@ impl Exit {
             Self::Uncertain => 9,
             Self::Cancelled => 10,
             Self::RetrySafe => 11,
+            Self::FirmwareFailed => 12,
         }
     }
 }
@@ -48,7 +50,7 @@ pub(crate) const VERIFY_FAILED: &str = "verify_failed";
 /// Exit table of code, name and meaning in number order
 ///
 /// Row 11 meaning from opi-hub error table section 4.1
-pub const TABLE: [(Exit, &str, &str); 12] = [
+pub const TABLE: [(Exit, &str, &str); 13] = [
     (Exit::Ok, "ok", "the command did what it was asked"),
     (
         Exit::Internal,
@@ -100,6 +102,11 @@ pub const TABLE: [(Exit, &str, &str); 12] = [
         Exit::RetrySafe,
         "retry_safe",
         "opi-hub says this exact call can be sent again; JSON action tells now from after a wait",
+    ),
+    (
+        Exit::FirmwareFailed,
+        "firmware_failed",
+        "the firmware reported a failure through semihosting `SYS_EXIT`",
     ),
 ];
 

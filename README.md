@@ -146,6 +146,7 @@ OPI.
 - [RTT and flash](docs/rtt-and-flash.md): `opi rtt`, `opi flash`, `opi mem write --verify`.
 - [GDB with opi-cli](docs/gdb.md)
 - [Call stack](docs/call-stack.md): `opi stack`, `--elf` and its two refusals.
+- [Semihosting](docs/semihosting.md): `opi semihosting`, `--semihosting` on attach, the exit code and the gaps.
 - [JSON output, error names and exit codes](docs/errors.md)
 - [Report a bug](docs/report-a-bug.md): the report file and what it leaves out.
 

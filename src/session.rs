@@ -33,10 +33,17 @@ pub async fn attach(
     let (probe, target) = (args.probe.as_deref(), args.target.as_deref());
     let selector = probe_selector(client, probe, picking).await?;
     let transport = wire_transport(args.transport);
-    let result = match client
-        .attach(&selector, target, transport, args.under_reset, args.speed)
-        .await
-    {
+    let (under_reset, speed) = (args.under_reset, args.speed);
+    let attached = if args.semihosting {
+        client
+            .attach_semihosting(&selector, target, transport, under_reset, speed)
+            .await
+    } else {
+        client
+            .attach(&selector, target, transport, under_reset, speed)
+            .await
+    };
+    let result = match attached {
         Ok((_, result)) => result,
         Err(error) => {
             let mut failure = Failure::changing(&error);
