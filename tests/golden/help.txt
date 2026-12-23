@@ -216,11 +216,13 @@ Options:
           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
 
       --transport <TRANSPORT>
-          Wire protocol (swd or jtag); default: opi-hub decides
+          Wire protocol, else opi-hub picks
 
           Possible values:
-          - swd:  Serial Wire Debug
-          - jtag: JTAG
+          - swd:         Serial Wire Debug
+          - jtag:        JTAG
+          - cjtag:       Compact JTAG, long activation
+          - cjtag_short: Compact JTAG, short activation
 
       --under-reset
           Attach while the target is held in reset
@@ -347,11 +349,13 @@ Options:
           The probe: its selector or serial, else its kind or a serial prefix that only one probe matches
 
       --transport <TRANSPORT>
-          Wire protocol (swd or jtag); default: opi-hub decides
+          Wire protocol, else opi-hub picks
 
           Possible values:
-          - swd:  Serial Wire Debug
-          - jtag: JTAG
+          - swd:         Serial Wire Debug
+          - jtag:        JTAG
+          - cjtag:       Compact JTAG, long activation
+          - cjtag_short: Compact JTAG, short activation
 
       --client-id <NAME>
           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
