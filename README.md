@@ -114,7 +114,7 @@ is the one its debug engine ships.
 | | Status |
 |---|---|
 | Probes with a shipped Linux udev rule | ST-LINK V2, V2-1 and V3; Raspberry Pi Debug Probe |
-| Wire protocols | SWD and JTAG |
+| Wire protocols | SWD and JTAG; cJTAG not yet tested on a cJTAG target |
 | Tested on | Arm Cortex-M0, M0+, M4, M7 and M33 boards ([list](https://github.com/Rioverz/opi#supported-hardware)); OPI should work with any Arm Cortex-M chip that [probe-rs supports](https://probe.rs/targets/) as of version 0.32, the one OPI ships |
 
 The [Chips and probes](https://github.com/Rioverz/opi-hub#chips-and-probes) section of the opi-hub README has the limits

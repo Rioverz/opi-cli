@@ -675,6 +675,8 @@ async fn attach_sends_the_named_transport_and_null_without_the_option() {
         (&[][..], Value::Null),
         (&["--transport", "swd"][..], json!("swd")),
         (&["--transport", "jtag"][..], json!("jtag")),
+        (&["--transport", "cjtag"][..], json!("cjtag")),
+        (&["--transport", "cjtag_short"][..], json!("cjtag_short")),
     ] {
         let (url, seen) = recording_hub(true, refused_attach()).await;
         let mut words = vec!["--json", "session", "attach"];
@@ -711,7 +713,7 @@ async fn attach_with_jtag_reports_the_jtag_session_the_hub_opened() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_transport_that_is_not_a_wire_name_is_a_usage_error_and_reaches_no_hub() {
-    for value in ["SWD", "auto"] {
+    for value in ["SWD", "auto", "cjtag-short"] {
         let (url, seen) = recording_hub(true, refused_attach()).await;
         let output = opi_at(&url, &["session", "attach", "--transport", value]).await;
         assert_eq!(code(&output), Some(2), "{value}: {output:?}");
@@ -879,6 +881,38 @@ async fn a_speed_the_probe_refuses_exits_4_with_no_target_hint_and_opens_no_sess
     let text = stderr(&output);
     assert!(text.contains("opi: error:"), "{text}");
     assert!(!text.contains("name the target"), "{text}");
+    hub.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cjtag_form_the_probe_cannot_drive_shows_the_refusal_with_no_target_hint() {
+    // The scripted probe is CMSIS-DAP, which cannot drive either cJTAG form
+    let hub = hub(false).await;
+    let url = url_of(&hub);
+    for (wire, form) in [("cjtag", "cJTAG"), ("cjtag_short", "cJTAG (Short OAC)")] {
+        let refusal = format!("The probe does not support the {form} protocol.");
+        let words = ["--json", "session", "attach", "--transport", wire];
+        let output = opi_at(&url, &words).await;
+        assert_eq!(code(&output), Some(4), "{wire}: {output:?}");
+        let error = document(&output);
+        assert_eq!(error["error"]["code"], -32015, "{error}");
+        assert_eq!(
+            error["error"]["data"]["code"], "transport_select_failed",
+            "{error}"
+        );
+        let message = error["error"]["message"].as_str().unwrap();
+        assert!(message.contains(&refusal), "{message}");
+        assert!(!message.contains("name the target"), "{message}");
+
+        let output = opi_at(&url, &words[1..]).await;
+        assert_eq!(code(&output), Some(4), "{wire}: {output:?}");
+        let text = stderr(&output);
+        assert!(text.contains("opi: error:"), "{text}");
+        assert!(text.contains(&refusal), "{text}");
+        assert!(!text.contains("name the target"), "{text}");
+    }
+    let output = opi_at(&url, &["--json", "session", "list"]).await;
+    assert_eq!(document(&output)["result"]["sessions"], json!([]));
     hub.shutdown().await;
 }
 

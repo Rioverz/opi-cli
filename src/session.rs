@@ -99,6 +99,8 @@ pub(crate) fn wire_transport(transport: Option<TransportArg>) -> Option<TargetTr
     transport.map(|transport| match transport {
         TransportArg::Swd => TargetTransport::Swd,
         TransportArg::Jtag => TargetTransport::Jtag,
+        TransportArg::Cjtag => TargetTransport::Cjtag,
+        TransportArg::CjtagShort => TargetTransport::CjtagShort,
     })
 }
 
@@ -336,7 +338,8 @@ pub async fn list(client: &Client) -> Result<Rendered, Failure> {
     })
 }
 
-/// Hint on an unnamed identify refusal other than a refused clock
+/// Hint on an unnamed identify refusal other than a refused clock or
+/// wire protocol
 pub(crate) fn attach_hint(target: Option<&str>, error: &ClientError) -> Option<&'static str> {
     let identify_failed = matches!(
         error,
@@ -344,7 +347,10 @@ pub(crate) fn attach_hint(target: Option<&str>, error: &ClientError) -> Option<&
             if data
                 .code
                 .as_deref()
-                .is_some_and(|code| code != WorkerErrorCode::UnsupportedSpeed.as_str())
+                .is_some_and(|code| {
+                    code != WorkerErrorCode::UnsupportedSpeed.as_str()
+                        && code != WorkerErrorCode::TransportSelectFailed.as_str()
+                })
     );
     (target.is_none() && identify_failed).then_some(
         "; if the chip's identity could not be read, name the target (opi session attach \

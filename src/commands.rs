@@ -282,7 +282,7 @@ pub struct AttachArgs {
     /// The target's name; default: the one opi-hub identifies
     #[arg(long, value_name = "NAME")]
     pub target: Option<String>,
-    /// Wire protocol (swd or jtag); default: opi-hub decides
+    /// Wire protocol, else opi-hub picks
     #[arg(long, value_enum)]
     pub transport: Option<TransportArg>,
     /// Attach while the target is held in reset
@@ -317,7 +317,7 @@ pub enum TargetVerb {
         /// The probe: its selector or serial, else its kind or a serial prefix that only one probe matches
         #[arg(long, value_name = "SELECTOR|SERIAL|KIND|SERIAL-PREFIX")]
         probe: Option<String>,
-        /// Wire protocol (swd or jtag); default: opi-hub decides
+        /// Wire protocol, else opi-hub picks
         #[arg(long, value_enum)]
         transport: Option<TransportArg>,
     },
@@ -461,6 +461,11 @@ pub enum TransportArg {
     Swd,
     /// JTAG
     Jtag,
+    /// Compact JTAG, long activation
+    Cjtag,
+    /// Compact JTAG, short activation
+    #[value(name = "cjtag_short")]
+    CjtagShort,
 }
 
 /// Session and address for breakpoints and watchpoints
