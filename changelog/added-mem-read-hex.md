@@ -1,1 +1,0 @@
-`opi mem read --json` now also gives the bytes as `hex`: lowercase hex digits, two per byte, in memory order, the same form `opi mem write` takes, so a script can pass a read straight back to a write. `data` stays base64 and unchanged, so a script that reads it keeps working.
