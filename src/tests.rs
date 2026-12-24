@@ -1239,10 +1239,35 @@ fn session_capabilities_notes_only_the_fields_the_hub_cannot_make_true_today() {
         format!(
             "session {id}\n  debug: yes\n  flash: no\n  hardware breakpoints: no\n  \
              hardware breakpoint count: 0\n  software breakpoints: yes\n  watchpoints: no\n  \
-             watchpoint count: not reported\n  trace: yes\n  swd: no\n  jtag: yes\n  \
+             watchpoint count: not reported\n  trace: yes\n  transport in use: JTAG\n  \
              attach under reset: no\n  largest memory block: 1024 bytes\n"
         )
     );
+}
+
+/// The wire in use, never read as what the probe can do
+#[test]
+fn session_capabilities_names_the_transport_in_use_on_one_line() {
+    let id = format!("sess-{:032x}", 7).parse().unwrap();
+    for (swd, jtag, line) in [
+        (true, false, "SWD"),
+        (false, true, "JTAG"),
+        (true, true, "SWD and JTAG"),
+        (false, false, "neither SWD nor JTAG"),
+    ] {
+        let capabilities: opi_protocol::Capabilities = serde_json::from_value(serde_json::json!({
+            "debug": true, "flash": true, "hardware_breakpoints": true, "software_breakpoints": false,
+            "watchpoints": false, "trace": false, "swd": swd, "jtag": jtag, "attach_under_reset": false,
+            "hardware_breakpoint_count": 0, "max_memory_block_bytes": 1024
+        }))
+        .unwrap();
+        let text = crate::session::capabilities_text(id, &capabilities);
+        let found: Vec<&str> = text
+            .lines()
+            .filter(|row| row.contains("swd") || row.contains("jtag") || row.contains("transport"))
+            .collect();
+        assert_eq!(found, [format!("  transport in use: {line}")], "{text}");
+    }
 }
 
 // Probe short forms, kind or serial prefix matching one probe
@@ -1455,6 +1480,14 @@ fn each_listing_failure_prints_one_line_with_every_candidate() {
         one_error_line(|| Failure::confirmation_needed("1 session is open")),
         "1 session is open; no terminal to ask on: pass --yes to go ahead; nothing was done"
     );
+    // A question ending in a full stop joins with no doubled stop
+    assert_eq!(
+        one_error_line(|| Failure::confirmation_needed(
+            "This erases the main flash of STM32L432KC; it cannot be undone."
+        )),
+        "This erases the main flash of STM32L432KC; it cannot be undone; no terminal to ask on: \
+         pass --yes to go ahead; nothing was done"
+    );
 }
 
 #[test]
@@ -1655,8 +1688,8 @@ fn an_attach_with_no_target_named_that_fails_to_identify_says_to_name_one() {
     assert_eq!(
         crate::session::attach_hint(None, &read),
         Some(
-            "; if the chip's identity could not be read, name the target (opi session attach \
-             --target NAME) to attach without it"
+            "; if the chip's identity could not be read, find its name with `opi target search \
+             <part>` and name it (opi session attach --target NAME) to attach without it"
         )
     );
     assert_eq!(

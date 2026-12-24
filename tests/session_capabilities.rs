@@ -14,7 +14,7 @@ const SOFTWARE_BREAKPOINTS: &str =
 const TRACE: &str = "  trace: no (opi-hub has no trace yet)\n";
 
 /// Capability field names as session capabilities prints them
-const NAMES: [&str; 12] = [
+const NAMES: [&str; 11] = [
     "debug",
     "flash",
     "hardware breakpoints",
@@ -23,8 +23,7 @@ const NAMES: [&str; 12] = [
     "watchpoints",
     "watchpoint count",
     "trace",
-    "swd",
-    "jtag",
+    "transport in use",
     "attach under reset",
     "largest memory block",
 ];
@@ -71,6 +70,18 @@ async fn capabilities_prints_every_field_once_with_d2_and_the_breakpoint_count()
         count.to_string()
     );
     assert_eq!(field(&human, "hardware breakpoints"), "yes");
+    // One line for the wire in use; the JSON keeps both booleans
+    let wire = match (
+        capabilities["swd"].as_bool(),
+        capabilities["jtag"].as_bool(),
+    ) {
+        (Some(true), Some(false)) => "SWD",
+        (Some(false), Some(true)) => "JTAG",
+        (Some(true), Some(true)) => "SWD and JTAG",
+        (Some(false), Some(false)) => "neither SWD nor JTAG",
+        other => panic!("swd and jtag are booleans: {other:?} in {found}"),
+    };
+    assert_eq!(field(&human, "transport in use"), wire);
     pin("session-capabilities-breakpoints", found);
     hub.shutdown().await;
 }

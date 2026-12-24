@@ -926,7 +926,10 @@ fn force_ends_a_hung_hub_only_after_a_yes_and_removes_its_files() {
     let output = install.opi(&["--json", "hub", "stop", "--force"]);
     assert_eq!(code(&output), Some(2), "{output:?}");
     assert_eq!(error_name(&output), "confirmation_needed");
-    assert!(format!("{output:?}").contains(FLASH_CUT), "{output:?}");
+    // The question's full stop gives way to the no-terminal reason
+    let cut = FLASH_CUT.trim_end_matches('.');
+    assert!(format!("{output:?}").contains(cut), "{output:?}");
+    assert!(!format!("{output:?}").contains(".;"), "{output:?}");
     assert!(!format!("{output:?}").contains("no record"), "{output:?}");
     assert_eq!(install.hubs(), [pid]);
 
