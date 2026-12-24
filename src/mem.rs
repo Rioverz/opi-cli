@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 
 use opi_client::{Client, Session};
 use opi_protocol::{AccessWidth, Ack, MemoryBlock};
+use serde_json::Value;
 
 use crate::commands::{MemVerb, Width};
 use crate::lease;
@@ -34,9 +35,11 @@ pub async fn run(client: &Client, verb: &MemVerb) -> Result<Rendered, Failure> {
                     block.data.len()
                 ));
             }
-            // JSON output keeps block unchanged, data stays base64
+            // data stays base64, hex is the form opi mem write takes
+            let mut json = Failure::encode(&block)?;
+            json["hex"] = Value::from(hex_digits(&block.data));
             Ok(Rendered {
-                json: Failure::encode(&block)?,
+                json,
                 human: dump(&block),
             })
         }
@@ -130,6 +133,17 @@ fn access_width(width: Option<Width>) -> Option<AccessWidth> {
         Width::Bits16 => AccessWidth::Bits16,
         Width::Bits32 => AccessWidth::Bits32,
     })
+}
+
+/// Bytes as lowercase hex digits, two per byte, no separator
+fn hex_digits(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
+            // Write to String cannot fail
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
 }
 
 /// Hex dump of address, 16 bytes hex and printable text
