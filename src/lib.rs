@@ -340,7 +340,7 @@ async fn dispatch(
                     file,
                     format,
                     base_address,
-                    no_verify,
+                    write,
                     yes,
                     session,
                 },
@@ -349,7 +349,7 @@ async fn dispatch(
                 file,
                 format: *format,
                 base_address: *base_address,
-                no_verify: *no_verify,
+                write: *write,
                 session: session.session,
                 confirm: confirm(*yes, environment),
             };

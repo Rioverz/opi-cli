@@ -546,9 +546,8 @@ pub enum FlashVerb {
         /// Where a raw image starts, decimal or 0x hex; needed for raw
         #[arg(long, value_name = "ADDRESS", value_parser = number::u64_value)]
         base_address: Option<u64>,
-        /// Do not read the image back after writing it
-        #[arg(long)]
-        no_verify: bool,
+        #[command(flatten)]
+        write: WriteArgs,
         /// Accept a failed target check without asking
         #[arg(long)]
         yes: bool,
@@ -563,6 +562,21 @@ pub enum FlashVerb {
         #[command(flatten)]
         session: SessionArg,
     },
+}
+
+/// How `opi flash program` writes the image
+#[derive(Debug, Clone, Copy, Args)]
+pub struct WriteArgs {
+    /// Do not read the image back after writing it
+    #[arg(long)]
+    pub no_verify: bool,
+    /// Keep the bytes the image does not write. A program erases every
+    /// sector the image touches, whole; this reads the rest of those
+    /// sectors first and writes it back. Halt the core first if the
+    /// firmware writes flash. A target whose flash erases only the
+    /// whole chip refuses it before anything is erased
+    #[arg(long)]
+    pub restore_unwritten: bool,
 }
 
 /// Image format

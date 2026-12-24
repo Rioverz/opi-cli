@@ -6,7 +6,9 @@ use std::io::Write as _;
 use std::path::Path;
 use std::time::Duration;
 
-use opi_client::{Client, ClientError, Event, Events, Options, Session, error_reading};
+use opi_client::{
+    Client, ClientError, Event, Events, Options, ProgramOptions, Session, error_reading,
+};
 use opi_protocol::{
     EraseToken, ErrorCode, FlashOutcome, FlashRegion, FlashResult, ImageFormat, Lenient, Method,
     OperationPhase, RpcErrorData, SessionId, SessionOperationParams, SessionStatus, TargetIdentity,
@@ -15,7 +17,7 @@ use opi_protocol::{
 use serde_json::Value;
 use tokio::sync::Notify;
 
-use crate::commands::ImageFormatArg;
+use crate::commands::{ImageFormatArg, WriteArgs};
 use crate::confirm::{Confirm, Decision};
 use crate::end::EndSignal;
 use crate::exit_codes::{self, Exit};
@@ -30,7 +32,7 @@ pub struct Program<'a> {
     pub file: &'a Path,
     pub format: Option<ImageFormatArg>,
     pub base_address: Option<u64>,
-    pub no_verify: bool,
+    pub write: WriteArgs,
     pub session: Option<SessionId>,
     pub confirm: Confirm,
 }
@@ -74,8 +76,14 @@ pub async fn program(
     else {
         return Ok(interrupted());
     };
-    // Omitted verify means opi-hub default
-    let verify = asked.no_verify.then_some(false);
+    // Omitted verify or restore means opi-hub default
+    let verify = asked.write.no_verify.then_some(false);
+    let restore_unwritten = asked.write.restore_unwritten.then_some(true);
+    let program_options = move |accept_failed_checks| ProgramOptions {
+        verify,
+        restore_unwritten,
+        accept_failed_checks,
+    };
     let base = asked.base_address;
     let held = &upload;
     let mut watching = Watching::new(connected, options, out, &status, Method::FlashProgram);
@@ -87,10 +95,14 @@ pub async fn program(
         json,
         out,
         end,
-        async move |session: Session<'_>| session.program_upload(format, held, base, verify).await,
+        async move |session: Session<'_>| {
+            session
+                .program_upload_with_options(format, held, base, program_options(None))
+                .await
+        },
         async move |session: Session<'_>, acceptance| {
             session
-                .program_upload_accepted(format, held, base, verify, acceptance)
+                .program_upload_with_options(format, held, base, program_options(Some(acceptance)))
                 .await
         },
     )
