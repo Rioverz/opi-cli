@@ -23,8 +23,11 @@ Entries are written as fragments in `changelog/` and merged here at each release
 - opi-cli now needs an opi-hub whose API version is 0.3. A 0.3 hub refuses an opi-cli built for API 0.2, and this opi-cli does not work with a 0.2 hub.
 - When a started opi-hub exits before it answers, the error now shows the last lines it wrote (up to three, each cut to 200 characters), so the cause, such as a catalog that did not load, is visible without opening the log.
 - `opi rtt` now prints each line as soon as opi-hub has read it from the target. Lines used to come up to 1 s late, in batches.
+- `opi session capabilities` now prints one `transport in use:` line (SWD, JTAG, SWD and JTAG, or neither SWD nor JTAG) in place of the `swd:` and `jtag:` lines, which read as what the probe supports. A script that greps the text for `swd: yes` must change. `--json` is unchanged.
+- When opi-hub cannot identify the chip, `opi session attach`, `opi gdb` and `opi doctor` now point at `opi target search <part>` to find the name for `--target`.
 
 ### Fixed
 
 - `opi flash program` now sends the image to opi-hub in pieces, and opi-cli sets no size limit on it. An image over about 12 MiB, what one request can carry, used to fail.
 - `opi hub status`, `opi hub stop` and the other commands now find a hub started from a shell without `XDG_RUNTIME_DIR`, such as a cron job or a system service, instead of reporting that no hub is running.
+- A hub message that ends in a full stop no longer shows up as "failed.; if ..." in opi-cli's errors, and the erase prompt no longer shows ".; no terminal to ask on".
