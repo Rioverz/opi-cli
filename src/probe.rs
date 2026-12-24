@@ -1,7 +1,10 @@
 //! Probes opi-hub sees, opi-cli never opens a probe
 
 use opi_client::Client;
-use opi_protocol::{ProbeList, ProbeListResult, ProbeVtref, ProbeVtrefParams};
+use opi_protocol::{
+    Lenient, ProbeConnectionState, ProbeIdentity, ProbeKind, ProbeList, ProbeListResult,
+    ProbeVtref, ProbeVtrefParams,
+};
 use serde_json::Value;
 
 use crate::output::{Failure, Rendered, text, text_table};
@@ -30,36 +33,53 @@ pub async fn vtref(
 ) -> Result<Rendered, Failure> {
     let selector = probe_selector(client, probe, picking).await?;
     let result = client
-        .call::<ProbeVtref>(ProbeVtrefParams { probe: selector })
+        .call::<ProbeVtref>(ProbeVtrefParams {
+            probe: selector.clone(),
+        })
         .await
         .map_err(|error| Failure::client(&error))?;
+    let probes = if result.target_voltage_mv.is_none() {
+        // Failed listing only loses the reason
+        client
+            .call::<ProbeList>(())
+            .await
+            .map_or_else(|_| Vec::new(), |list| list.probes)
+    } else {
+        Vec::new()
+    };
+    let probe = probes.iter().find(|probe| probe.selector == selector);
     Ok(Rendered {
         json: Failure::encode(&result)?,
-        human: vtref_text(result.target_voltage_mv),
+        human: vtref_text(result.target_voltage_mv, probe),
     })
 }
 
-/// Target voltage text in mV, no value means not measured
-pub fn vtref_text(millivolts: Option<u64>) -> String {
-    match millivolts {
-        Some(mv) => format!(
-            "target voltage: {mv} mV
-"
-        ),
-        None => "target voltage: not measured (this probe does not report it)
-"
-        .to_owned(),
+/// Target voltage text in mV, else why the listed probe has no value
+pub fn vtref_text(millivolts: Option<u64>, probe: Option<&ProbeIdentity>) -> String {
+    if let Some(mv) = millivolts {
+        return format!("target voltage: {mv} mV\n");
     }
+    let reason = match probe {
+        // Hub reads stlink and jlink only, held or not
+        Some(probe) if !matches!(probe.kind, ProbeKind::Stlink | ProbeKind::Jlink) => {
+            "not measured (this probe kind does not report it)"
+        }
+        Some(probe) if probe.connection_state == Lenient::Known(ProbeConnectionState::InUse) => {
+            "not measured while a session holds this probe; it reads after `opi session detach`"
+        }
+        _ => "not measured (the read failed; the hub log says why)",
+    };
+    format!("target voltage: {reason}\n")
 }
 
-const HEADER: [&str; 5] = ["SELECTOR", "KIND", "SERIAL", "STATE", "VTREF"];
+const HEADER: [&str; 4] = ["SELECTOR", "KIND", "SERIAL", "STATE"];
 
 pub(crate) fn human(list: &ProbeListResult, json: &Value) -> String {
     if list.probes.is_empty() {
         return "no probes\n".to_owned();
     }
     // Kind and state as opi-hub text, unknown values included
-    let rows: Vec<[String; 5]> = list
+    let rows: Vec<[String; 4]> = list
         .probes
         .iter()
         .zip(json["probes"].as_array().into_iter().flatten())
@@ -69,9 +89,6 @@ pub(crate) fn human(list: &ProbeListResult, json: &Value) -> String {
                 text(&encoded["kind"]),
                 probe.serial.clone().unwrap_or_else(|| "-".to_owned()),
                 text(&encoded["connection_state"]),
-                probe
-                    .target_voltage_mv
-                    .map_or_else(|| "-".to_owned(), |mv| format!("{mv} mV")),
             ]
         })
         .collect();

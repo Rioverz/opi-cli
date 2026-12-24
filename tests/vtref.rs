@@ -4,15 +4,24 @@ mod common;
 
 use common::document;
 use common::hub::{
-    TARGET, catalog, client, code, hub, opi_at, pin, scripted_worker, serve, stdout, url_of,
-    worker_config,
+    TARGET, catalog, client, code, hub, methods, opi_at, pin, recording_hub, scripted_worker,
+    serve, stdout, url_of, worker_config,
 };
 use opi_hub::{ConnectionState, ProbeRecord, RpcState, ScriptedDiscoverySource};
+use serde_json::{Value, json};
 
 /// Probe selectors and serial, a jlink probe the scripted source measures
 const MEASURED: &str = "scripted-probe";
 const MEASURED_SERIAL: &str = "SCRIPTED";
 const GENERIC: &str = "generic";
+
+/// Text of a probe kind with no voltage read
+const NO_READ_KIND: &str = "target voltage: not measured (this probe kind does not report it)\n";
+/// Text of a probe held by a session
+const HELD: &str = "target voltage: not measured while a session holds this probe; \
+                    it reads after `opi session detach`\n";
+/// Text of a failed voltage read
+const READ_FAILED: &str = "target voltage: not measured (the read failed; the hub log says why)\n";
 
 fn record(selector: &str, serial: &str, capabilities: &[&str]) -> ProbeRecord {
     ProbeRecord {
@@ -46,10 +55,7 @@ async fn the_scripted_probe_is_not_measured_and_exits_0() {
 
     let output = opi_at(&url, &["probe", "vtref"]).await;
     assert_eq!(code(&output), Some(0), "{output:?}");
-    assert_eq!(
-        stdout(&output),
-        "target voltage: not measured (this probe does not report it)\n"
-    );
+    assert_eq!(stdout(&output), NO_READ_KIND);
 
     let output = opi_at(&url, &["--json", "probe", "vtref"]).await;
     assert_eq!(code(&output), Some(0), "{output:?}");
@@ -94,10 +100,7 @@ async fn a_measuring_probe_prints_its_millivolts_and_two_probes_need_probe() {
     // Probe by selector picks generic probe with no measurement
     let output = opi_at(&url, &["probe", "vtref", "--probe", GENERIC]).await;
     assert_eq!(code(&output), Some(0), "{output:?}");
-    assert_eq!(
-        stdout(&output),
-        "target voltage: not measured (this probe does not report it)\n"
-    );
+    assert_eq!(stdout(&output), NO_READ_KIND);
     // One read per measured call, none for the refusal or generic probe
     assert_eq!(source.voltage_calls(), 2);
     hub.shutdown().await;
@@ -123,8 +126,80 @@ async fn a_probe_in_an_open_session_reports_no_value_and_takes_no_read() {
         document(&output)["result"]["target_voltage_mv"].is_null(),
         "{output:?}"
     );
+    let output = opi_at(&url, &["probe", "vtref", "--probe", MEASURED_SERIAL]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(stdout(&output), HELD);
     // Source has a voltage set, so the hold is the only reason for none
     assert_eq!(source.voltage_calls(), 0);
     holder.close().await;
     hub.shutdown().await;
+}
+
+/// probe.list answer with one probe of this kind and state
+fn listed(kind: &str, state: &str) -> Value {
+    json!({"result": {"probes": [{
+        "selector": MEASURED, "serial": MEASURED_SERIAL,
+        "firmware_version": null, "board_revision": null,
+        "capabilities": [], "kind": kind,
+        "connection_state": state, "target_voltage_mv": null}]}})
+}
+
+/// probe.vtref answer with no value
+fn no_voltage() -> Value {
+    json!({"result": {"target_voltage_mv": null}})
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missing_voltage_says_the_kind_the_hold_or_the_failed_read() {
+    for (kind, state, text) in [
+        ("cmsis_dap", "available", NO_READ_KIND),
+        ("cmsis_dap", "in_use", NO_READ_KIND),
+        ("other", "available", NO_READ_KIND),
+        ("other", "in_use", NO_READ_KIND),
+        ("a_later_kind", "available", NO_READ_KIND),
+        ("stlink", "in_use", HELD),
+        ("jlink", "in_use", HELD),
+        ("stlink", "available", READ_FAILED),
+        ("jlink", "available", READ_FAILED),
+        // Held by another process, not by a session
+        ("stlink", "busy", READ_FAILED),
+    ] {
+        let answers = vec![
+            ("probe.list", listed(kind, state)),
+            ("probe.vtref", no_voltage()),
+        ];
+        let (url, seen) = recording_hub(true, answers).await;
+        let output = opi_at(&url, &["probe", "vtref"]).await;
+        assert_eq!(code(&output), Some(0), "{kind} {state}: {output:?}");
+        assert_eq!(stdout(&output), text, "{kind} {state}");
+        assert!(
+            methods(&seen).iter().any(|method| method == "probe.vtref"),
+            "{kind} {state}: the hub is asked first"
+        );
+
+        let output = opi_at(&url, &["--json", "probe", "vtref"]).await;
+        assert_eq!(
+            document(&output)["result"],
+            json!({"target_voltage_mv": null}),
+            "{kind} {state}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_probe_gone_or_a_failed_list_after_the_voltage_read_gives_the_failed_read_text() {
+    for second in [
+        json!({"result": {"probes": []}}),
+        json!({"error": {"code": -32603, "message": "probe list failed"}}),
+    ] {
+        let answers = vec![
+            ("probe.list", listed("stlink", "available")),
+            ("probe.list", second.clone()),
+            ("probe.vtref", no_voltage()),
+        ];
+        let (url, _seen) = recording_hub(true, answers).await;
+        let output = opi_at(&url, &["probe", "vtref"]).await;
+        assert_eq!(code(&output), Some(0), "{second}: {output:?}");
+        assert_eq!(stdout(&output), READ_FAILED, "{second}");
+    }
 }
