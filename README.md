@@ -63,16 +63,22 @@ opi session detach
 
 `--elf` lets `opi rtt` find the RTT control block from the image instead of scanning RAM. Ctrl-C ends the reader.
 With more than one probe attached, opi-cli asks which to use at a terminal, or exits 2 and lists them in a script;
-`--probe` picks one.
+`--probe` picks one. With more than one session open, commands that act on a session, such as `flash` and `rtt`,
+need `--session <id>`; `opi session list` shows the ids. `opi gdb` takes `--probe` instead.
+
+`opi rtt` needs RTT in your firmware. Flashing and debugging work without it. For Rust firmware, the probe-rs
+project's [rtt-target](https://github.com/probe-rs/rtt-target) adds it.
 
 Connecting GDB takes one command:
 
 ```console
 $ opi gdb
-target extended-remote 127.0.0.1:50123
+target extended-remote 127.0.0.1:3333
 ```
 
-Paste that line into a GDB for your target's architecture. More in [GDB with opi-cli](docs/gdb.md).
+Paste that line into a GDB for your target's architecture. Each probe keeps its own GDB port, starting at 3333. If
+another of your programs holds that port, the hub picks a free one and `opi gdb` prints it. OpenOCD also uses 3333 by
+default. More in [GDB with opi-cli](docs/gdb.md).
 
 ## Commands
 
@@ -100,6 +106,7 @@ Add `--help` to any command for its options.
 | Setting | What it does | Default |
 |---|---|---|
 | `OPI_HUB_URL` | Use this hub and never start one (the hidden `--hub <url>` flag does the same) | the hub in the discovery file |
+| `OPI_HUB_PORT` | The port the hub listens on. Read at hub start, so a running hub keeps its port until stopped | first free port from 8391 to 8399 |
 | `OPI_HUB_KEY_FILE` | A copy of the hub's `access.key`, for a hub at a given URL | the key in the hub's run folder |
 | `OPI_HUB_DATA_DIR` | The hub's data folder | per-user folder of the platform |
 | `--client-id <name>` or `OPI_CLIENT_ID` | The name this client shows the hub | your user name, then `opi-cli` |

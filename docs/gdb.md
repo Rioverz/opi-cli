@@ -4,8 +4,11 @@
 
 ```
 $ opi gdb
-target extended-remote 127.0.0.1:50123
+target extended-remote 127.0.0.1:3333
 ```
+
+Each probe keeps its own GDB port, starting at 3333. If another of your programs holds that port, the hub picks a free
+one and `opi gdb` prints it.
 
 Paste that line into a GDB for your target's architecture, or let the shell do it. Use the GDB that matches the
 chip: `arm-none-eabi-gdb` for an Arm chip (below), the GDB of your RISC-V toolchain for a RISC-V one:
