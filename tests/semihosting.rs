@@ -67,7 +67,10 @@ async fn bounded(url: &str, words: &[&str]) -> Output {
         .unwrap_or_else(|_| panic!("opi {words:?} did not end in {RUN_BOUND:?}"))
 }
 
-/// Attach through opi, with or without --semihosting, and let the core run; the session id
+/// Attach through opi, with or without --semihosting; the session id
+///
+/// The attach leaves the core running. No run is sent here: one that arrives after the scripted
+/// program's exit would start the program again
 async fn attached(url: &str, semihosting: bool) -> String {
     let mut words = vec!["--json", "session", "attach", "--target", TARGET];
     if semihosting {
@@ -75,13 +78,10 @@ async fn attached(url: &str, semihosting: bool) -> String {
     }
     let output = opi_at(url, &words).await;
     assert_eq!(code(&output), Some(0), "{output:?}");
-    let id = document(&output)["result"]["status"]["session_id"]
+    document(&output)["result"]["status"]["session_id"]
         .as_str()
         .unwrap()
-        .to_owned();
-    // A core already running may refuse or ignore the run; the console needs it running
-    opi_at(url, &["debug", "run", "--session", &id]).await;
-    id
+        .to_owned()
 }
 
 /// Lines of stderr equal to line

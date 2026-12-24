@@ -81,11 +81,10 @@ fn masked(line: &str) -> String {
     out.join(" ")
 }
 
-/// Count hex pairs after last comma
+/// Count hex pairs after the reply time in ms, or in the whole line without one
 fn hex_pairs(line: &str) -> usize {
-    line.rsplit(", ")
-        .next()
-        .unwrap_or("")
+    line.split_once(" ms")
+        .map_or(line, |(_, after)| after)
         .split(' ')
         .filter(|word| word.len() == 2 && word.bytes().all(|b| b.is_ascii_hexdigit()))
         .count()
