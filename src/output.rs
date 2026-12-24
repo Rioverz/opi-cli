@@ -831,7 +831,12 @@ pub fn one_line(message: &str) -> String {
         .filter(|part| !part.is_empty())
     {
         if !text.is_empty() {
-            text.push_str(if text.ends_with(':') { " " } else { "; " });
+            // A finished sentence or a label runs on with a space
+            text.push_str(if text.ends_with([':', '.', '!', '?']) {
+                " "
+            } else {
+                "; "
+            });
         }
         text.push_str(part);
     }

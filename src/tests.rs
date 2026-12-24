@@ -1526,6 +1526,17 @@ fn a_line_ending_in_a_colon_joins_the_next_with_a_space() {
     );
 }
 
+#[test]
+fn a_line_ending_a_sentence_joins_the_next_with_a_space() {
+    for (message, line) in [
+        ("Done.\nNext", "Done. Next"),
+        ("a?\nb", "a? b"),
+        ("a!\n  b\nc", "a! b; c"),
+    ] {
+        assert_eq!(crate::output::one_line(message), line, "{message:?}");
+    }
+}
+
 // opi-hub error after uncertain flash, data read as client reads it
 fn flash_error(data: serde_json::Value) -> ClientError {
     ClientError::Hub {
