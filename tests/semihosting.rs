@@ -13,9 +13,8 @@ use std::time::Duration;
 
 use common::hub::{
     RTT_STOP_CAUSE, Requests, STUB_SESSION, TARGET, accepted, close_stopping, code, hub_stopping,
-    methods, next_tls, opi_at, params_of, pin, polling_hub, recording_hub, requested,
-    requested_within, scripted_hub, session_detached, stderr, stdout, tls_listener, unanswered,
-    unknown_session, url_of,
+    methods, next_tls, opi_at, params_of, pin, polling_hub, recording_hub, requested, scripted_hub,
+    session_detached, stderr, stdout, tls_listener, unanswered, unknown_session, url_of,
 };
 use common::{
     SIGNAL_MARGIN, document, ended_within, interrupt, last_document, opi_command, own_process_group,
@@ -616,6 +615,7 @@ async fn a_reader_leaving_after_the_exit_keeps_the_exit() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_reader_leaving_while_the_exit_reply_waits_on_a_full_stdout_keeps_the_exit() {
     use common::FILL_WAIT;
+    use common::hub::requested_within;
     use common::stall::PIPE_BYTES;
     use opi_cli::out::QUEUE_BATCHES;
 
