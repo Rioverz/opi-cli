@@ -13,8 +13,9 @@ use std::time::Duration;
 
 use common::hub::{
     RTT_STOP_CAUSE, Requests, STUB_SESSION, TARGET, accepted, close_stopping, code, hub_stopping,
-    methods, next_tls, opi_at, params_of, pin, polling_hub, recording_hub, requested, scripted_hub,
-    session_detached, stderr, stdout, tls_listener, unanswered, unknown_session, url_of,
+    methods, next_tls, opi_at, params_of, pin, polling_hub, recording_hub, requested,
+    requested_within, scripted_hub, session_detached, stderr, stdout, tls_listener, unanswered,
+    unknown_session, url_of,
 };
 use common::{
     SIGNAL_MARGIN, document, ended_within, interrupt, last_document, opi_command, own_process_group,
@@ -606,6 +607,62 @@ async fn a_reader_leaving_after_the_exit_keeps_the_exit() {
         "{err}"
     );
     assert!(!err.contains("panicked"), "{err}");
+}
+
+// A reader that leaves while the reply that brings the exit waits for room on a full stdout:
+// the exit is kept, not 9. A text past the pipe holds the writer, the queue then fills, and
+// the show of the exit reply after them waits until the reader leaves
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reader_leaving_while_the_exit_reply_waits_on_a_full_stdout_keeps_the_exit() {
+    use common::FILL_WAIT;
+    use common::stall::PIPE_BYTES;
+    use opi_cli::out::QUEUE_BATCHES;
+
+    let big = "x".repeat(PIPE_BYTES + 32_768);
+    let mut next = big.len() as u64;
+    let mut answers = vec![(
+        "semihosting.read",
+        read_answer(&big, "stdout", next, 0, None),
+    )];
+    for _ in 0..QUEUE_BATCHES {
+        next += TICK.len() as u64;
+        answers.push((
+            "semihosting.read",
+            read_answer(TICK, "stdout", next, 0, None),
+        ));
+    }
+    next += TICK.len() as u64;
+    answers.push(("semihosting.read", exited(TICK, "stdout", next, "timeout")));
+    let reads = answers.len();
+    let (url, seen) = recording_hub(true, answers).await;
+    let (mut child, _data) = spawned(&url, &["semihosting", "--session", STUB_SESSION]);
+    // Stdout is not read, so the exit reply comes while every earlier one is still held
+    requested_within(&seen, "semihosting.read", reads, RUN_BOUND).await;
+    tokio::time::sleep(FILL_WAIT).await;
+    // Reader leaves without reading
+    drop(child.stdout.take());
+    let exit = ended_within(&mut child, RUN_BOUND, "opi semihosting").await;
+    let mut err = String::new();
+    child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut err)
+        .unwrap();
+    assert_eq!(exit, Some(0), "{err}");
+    assert_eq!(count_lines(&err, EXIT_SUCCESS), 1, "{err}");
+    assert_eq!(
+        count_lines(&err, "semihosting ended: stdout_closed"),
+        0,
+        "{err}"
+    );
+    // The exit reply was the last read: the run waited on stdout, not on the hub
+    let seen_reads = methods(&seen)
+        .iter()
+        .filter(|method| *method == "semihosting.read")
+        .count();
+    assert_eq!(seen_reads, reads, "{:?}", methods(&seen));
 }
 
 // A failed read after an exit with text is let go: the run still ends with that exit

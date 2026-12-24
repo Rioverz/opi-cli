@@ -51,10 +51,10 @@ struct Tally {
 
 /// How the reading stopped
 enum Finished {
-    /// more: text came with the exit, so more may follow
+    /// The exit and the reply that brought it, not shown yet
     Exited {
         exit: SemihostingExit,
-        more: bool,
+        last: SemihostingText,
     },
     Ended(Ended),
 }
@@ -102,7 +102,10 @@ pub(crate) async fn run(
         finished = reading.read_loop(limits) => finished,
     };
     // Outside the select, so a signal or closed stdout keeps the verdict
-    if let Ok(Finished::Exited { more: true, .. }) = &finished {
+    if let Ok(Finished::Exited { last, .. }) = &finished
+        && reading.show(last).await
+        && !last.text.is_empty()
+    {
         reading.drain(limits).await;
     }
     let tally = reading.tally;
@@ -182,16 +185,16 @@ impl Reading<'_> {
             let read =
                 session.semihosting_read(self.from, limits.max_bytes, limits.wait, Some(IDLE));
             let error = match read.await {
-                Ok(reply) => {
+                Ok(mut reply) => {
                     self.waited = Duration::ZERO;
+                    // Shown after the select, so a closed stdout keeps it
+                    if let Some(exit) = reply.exit.take() {
+                        return Ok(Finished::Exited { exit, last: reply });
+                    }
                     if !self.show(&reply).await {
                         return Ok(Finished::Ended(Ended::StdoutClosed));
                     }
-                    let Some(exit) = reply.exit else {
-                        continue;
-                    };
-                    let more = !reply.text.is_empty();
-                    return Ok(Finished::Exited { exit, more });
+                    continue;
                 }
                 Err(error) => error,
             };
