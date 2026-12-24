@@ -564,7 +564,7 @@ Options:
 $ opi mem read --help
 Read a block of memory; needs no control
 
-With --json, data is base64, as opi-hub sends it
+With --json, data holds the bytes as base64 and hex as hex digits, two per byte, the form opi mem write takes
 
 Usage: opi mem read [OPTIONS] <ADDRESS> <LENGTH>
 

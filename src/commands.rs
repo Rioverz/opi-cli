@@ -419,7 +419,8 @@ pub enum RegVerb {
 pub enum MemVerb {
     /// Read a block of memory; needs no control
     ///
-    /// With --json, data is base64, as opi-hub sends it
+    /// With --json, data holds the bytes as base64 and hex as hex digits, two per byte,
+    /// the form opi mem write takes
     Read {
         /// The first address, decimal or 0x hex
         #[arg(value_parser = number::u64_value)]

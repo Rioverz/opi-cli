@@ -549,6 +549,7 @@
       "result": {
         "address": "number",
         "data": "string",
+        "hex": "string",
         "truncated": "boolean"
       },
       "schema": "string"

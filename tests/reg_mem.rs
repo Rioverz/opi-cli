@@ -591,3 +591,64 @@ async fn a_connection_closed_on_the_read_back_exits_3_and_notes_write_and_releas
         "{output:?}"
     );
 }
+
+/// Bytes with a zero, a high bit and hex letters, as `opi mem write` takes them
+const MIXED_HEX: &str = "00ff7fa5c35a0910";
+/// `MIXED_HEX` bytes in base64
+const MIXED_BASE64: &str = "AP9/pcNaCRA=";
+/// Second RAM address, for writing the read back
+const RAM_AGAIN: &str = "0x20000020";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mem_read_json_hex_is_the_bytes_and_writes_them_back() {
+    let dir = temp_dir();
+    let hub = logging_hub("success", &dir.path().join("commands.log")).await;
+    let url = url_of(&hub);
+    unowned_session(&url, TARGET, None, true).await;
+
+    let output = opi_at(&url, &["--json", "mem", "write", RAM, MIXED_HEX]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+
+    // hex and data name the same bytes, in memory order at any width
+    let mut hex = String::new();
+    for width in [None, Some("8"), Some("32")] {
+        let mut args = vec!["--json", "mem", "read", RAM, "8"];
+        args.extend(width.iter().flat_map(|w| ["--width", *w]));
+        let output = opi_at(&url, &args).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        let block = document(&output);
+        assert_eq!(block["result"]["hex"], MIXED_HEX, "{width:?}: {block}");
+        assert_eq!(block["result"]["data"], MIXED_BASE64, "{width:?}: {block}");
+        hex = block["result"]["hex"].as_str().unwrap().to_owned();
+    }
+
+    // The read's hex, given to opi mem write as it is, writes the same bytes
+    let output = opi_at(&url, &["--json", "mem", "write", RAM_AGAIN, &hex]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let output = opi_at(&url, &["--json", "mem", "read", RAM_AGAIN, "8"]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let block = document(&output);
+    assert_eq!(block["result"]["data"], MIXED_BASE64, "{block}");
+    assert_eq!(block["result"]["hex"], MIXED_HEX, "{block}");
+    hub.shutdown().await;
+}
+
+/// Stub answer to reads: a truncated block of the given base64 bytes
+fn truncated_to(data: &str) -> Vec<(&'static str, Value)> {
+    let block = json!({"address": 0x2000_0000_u64, "data": data, "truncated": true});
+    vec![("debug.read_memory", json!({"result": block}))]
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_truncated_block_gives_hex_of_the_bytes_it_holds() {
+    // Bytes de ad be ef in base64, then no bytes at all
+    for (data, hex) in [("3q2+7w==", "deadbeef"), ("", "")] {
+        let url = fake_hub(accepted(), truncated_to(data)).await;
+        let output = opi_at(&url, &["--json", "mem", "read", RAM, "8"]).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        let block = document(&output);
+        assert_eq!(block["result"]["truncated"], true, "{block}");
+        assert_eq!(block["result"]["data"], data, "{block}");
+        assert_eq!(block["result"]["hex"], hex, "{block}");
+    }
+}
