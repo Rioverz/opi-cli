@@ -1,1 +1,0 @@
-When a started opi-hub exits before it answers, the error now shows the last lines it wrote (up to three, each cut to 200 characters), so the cause, such as a catalog that did not load, is visible without opening the log.

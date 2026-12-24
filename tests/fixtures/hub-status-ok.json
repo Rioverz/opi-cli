@@ -4,7 +4,7 @@
     "api_version": "0.3.0",
     "discovery_path": "<discovery_path>",
     "endpoint": "<endpoint>",
-    "hub_version": "0.9.0",
+    "hub_version": "0.10.0",
     "log_dir": "<log_dir>",
     "pid": 0,
     "uptime_ms": 0

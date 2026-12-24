@@ -1,1 +1,0 @@
-`opi flash program --restore-unwritten` keeps the bytes of each erased flash sector that the image does not write. A program erases every sector it touches, whole. Halt the core first if the firmware writes flash. A target that erases only the whole chip refuses the option before any erase.

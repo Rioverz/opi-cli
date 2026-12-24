@@ -1,1 +1,0 @@
-`opi hub status`, `opi hub stop` and the other commands now find a hub started from a shell without `XDG_RUNTIME_DIR`, such as a cron job or a system service, instead of reporting that no hub is running.

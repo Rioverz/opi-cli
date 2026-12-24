@@ -1,2 +1,0 @@
-`opi doctor` replaces `opi hub doctor`, which still works but is no longer listed. It now prints the setup status, the hub's version, each probe and its state, the fix and a retry line, the hub log and the next command; `--json` gives the same as a document.
-It now exits 4 when no probe can be used (`no_probe`, `permission`, `busy_device` or `driver`, with action `fix_setup`); it used to exit 0 whatever it found. A probe held by a session in this hub counts as usable.
