@@ -88,6 +88,12 @@ opi flash program app.elf
 `opi flash program` takes an `.elf`, `.hex` or `.bin` file. `--format elf|hex|raw` overrides the format taken from the
 extension, and a raw image needs `--base-address`. `opi flash erase` erases.
 
+A program erases every flash sector the image touches, whole, so bytes in those sectors that the image does not
+write are lost. `--restore-unwritten` reads them first and writes them back. Halt the core first if the firmware writes
+flash. The bytes are held only in the hub's memory, so a program that fails after its erase starts loses them. A
+sector whose old bytes cannot be read fails the program. On a target whose flash erases only the whole chip, the hub
+refuses the option before anything is erased.
+
 `opi flash` prints its flash line and each event as it arrives, then the hub's result. Events go to stderr, or to
 stdout as JSON Lines with `--json`. On stderr each progress event reads
 `flash.progress <session>: <stage> <done> / <total>`, such as `program 28 KiB / 56 KiB`.

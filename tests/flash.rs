@@ -884,6 +884,7 @@ async fn a_resend_refused_again_fails_exit_6_with_the_second_refusal_and_is_not_
             "--base-address",
             FLASH,
             "--yes",
+            "--restore-unwritten",
         ],
     )
     .await;
@@ -903,6 +904,10 @@ async fn a_resend_refused_again_fails_exit_6_with_the_second_refusal_and_is_not_
         json!({"target": TARGET, "checks": ["regions_overlap"]}),
         "{programs:?}"
     );
+    // The accepted resend keeps the asked options
+    for program in &programs {
+        assert_eq!(program["restore_unwritten"], true, "{programs:?}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2045,4 +2050,54 @@ async fn ctrl_c_at_the_erase_question_ends_interrupted_exit_0_at_once() {
     let (exit, document) = cut_at_question(&hub.on_hub(&Scripted::erase(&[])), what).await;
     assert_interrupted(exit, &document);
     assert_eq!(hub.count("session.acquire_control"), 0);
+}
+
+/// Hub refusal of `restore_unwritten` on a flash that erases only the whole chip
+const WHOLE_CHIP_ONLY: &str = "restore_unwritten is not supported on this target: its flash erases only the whole chip, so the bytes to keep would be erased before they are read; nothing was erased";
+
+/// flash.program params of one raw program run with extra words
+async fn program_params(extra: &[&str]) -> Value {
+    let verified = ("flash.program", flash_answer("verified", &[]));
+    let scripted = Scripted::new(flash_answers(&[verified])).await;
+    let output = opi(&scripted.on_hub(&scripted.program(extra)), &[]);
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let mut programs = params_of(&scripted.requests, "flash.program");
+    assert_eq!(programs.len(), 1, "{programs:?}");
+    programs.remove(0)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn restore_unwritten_is_sent_true_with_the_flag_and_left_out_without_it() {
+    let asked = program_params(&["--restore-unwritten"]).await;
+    assert_eq!(asked["restore_unwritten"], true, "{asked}");
+    let plain = program_params(&[]).await;
+    assert!(plain.get("restore_unwritten").is_none(), "{plain}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_whole_chip_erase_refusal_of_restore_unwritten_shows_the_hubs_reason() {
+    // Message as the hub words a typed worker error
+    let message = format!("worker returned unsupported_operation: {WHOLE_CHIP_ONLY}");
+    let refusal = json!({"error": {"code": -32012, "message": message,
+        "data": {"code": "unsupported_operation", "action": "fix_request",
+            "target_state_uncertain": false, "detail": WHOLE_CHIP_ONLY}}});
+    for json in [true, false] {
+        let scripted = Scripted::new(flash_answers(&[("flash.program", refusal.clone())])).await;
+        let mut words = scripted.program(&["--restore-unwritten"]);
+        if !json {
+            words.retain(|word| *word != "--json");
+        }
+        let output = opi(&scripted.on_hub(&words), &[]);
+        assert_eq!(code(&output), Some(5), "{output:?}");
+        let shown = if json {
+            lines(&output).pop().unwrap().to_string()
+        } else {
+            stderr(&output)
+        };
+        assert!(shown.contains("unsupported_operation"), "{output:?}");
+        assert!(shown.contains(WHOLE_CHIP_ONLY), "{output:?}");
+        let programs = params_of(&scripted.requests, "flash.program");
+        assert_eq!(programs.len(), 1, "{programs:?}");
+        assert_eq!(programs[0]["restore_unwritten"], true, "{programs:?}");
+    }
 }
