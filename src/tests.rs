@@ -1215,12 +1215,12 @@ fn the_running_line_names_the_command_and_who_sent_it() {
 #[test]
 fn vtref_prints_millivolts_or_not_measured() {
     assert_eq!(
-        crate::probe::vtref_text(Some(3304)),
+        crate::probe::vtref_text(Some(3304), None),
         "target voltage: 3304 mV\n"
     );
     assert_eq!(
-        crate::probe::vtref_text(None),
-        "target voltage: not measured (this probe does not report it)\n"
+        crate::probe::vtref_text(None, None),
+        "target voltage: not measured (the read failed; the hub log says why)\n"
     );
 }
 
@@ -2274,9 +2274,9 @@ fn the_probe_table_pads_each_column_to_its_widest_cell() {
     let list: opi_protocol::ProbeListResult = serde_json::from_value(json.clone()).unwrap();
     assert_eq!(
         crate::probe::human(&list, &json),
-        "SELECTOR        KIND       SERIAL    STATE      VTREF\n\
-         scripted-probe  cmsis_dap  SCRIPTED  available  3300 mV\n\
-         jlink-a         jlink      -         in_use     -\n"
+        "SELECTOR        KIND       SERIAL    STATE\n\
+         scripted-probe  cmsis_dap  SCRIPTED  available\n\
+         jlink-a         jlink      -         in_use\n"
     );
 }
 
