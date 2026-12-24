@@ -9,7 +9,7 @@ use opi_protocol::{
 use crate::commands::TransportArg;
 use crate::output::{Failure, Rendered, encoded_text, text, text_table};
 use crate::remember::Picking;
-use crate::session::{probe_selector, wire_transport};
+use crate::session::{attach_hint, probe_selector, wire_transport};
 
 /// List catalog, one row per entry
 pub async fn list(client: &Client) -> Result<Rendered, Failure> {
@@ -51,7 +51,14 @@ pub async fn resolve(
             transport: wire_transport(transport),
         })
         .await
-        .map_err(|error| Failure::client(&error))?;
+        .map_err(|error| {
+            let mut failure = Failure::client(&error);
+            if let Some(hint) = attach_hint(None, &error) {
+                // The hub's message may end in a full stop
+                failure.message = format!("{}{hint}", failure.message.trim_end_matches('.'));
+            }
+            failure
+        })?;
     let json = Failure::encode(&identity)?;
     Ok(Rendered {
         human: format!(

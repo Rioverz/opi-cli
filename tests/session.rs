@@ -9,7 +9,7 @@ use common::hub::{
     FLASH, RAM, Requests, STUB_SESSION, TARGET, accepted, attach, capabilities, client, code,
     control_granted, gdb_block_reads, hub_with, image, listing, methods, next_tls, notification,
     one_probe, opi_at, opi_kept, pin, recording_hub, released_halted, requested, scripted_worker,
-    session_answers, stderr, stub_status, tls_listener, unanswered, url_of,
+    session_answers, stderr, stdout, stub_status, tls_listener, unanswered, url_of,
 };
 use common::stall::unix_ms;
 use common::{Running, document, example, interrupt, last_document, opi, temp_dir};
@@ -743,6 +743,27 @@ async fn attach_with_jtag_reports_the_jtag_session_the_hub_opened() {
         "{attached}"
     );
     hub.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn attach_text_names_the_wire_the_session_runs_on() {
+    for (extra, line) in [
+        (&[][..], "transport: swd"),
+        (&["--transport", "jtag"][..], "transport: jtag"),
+    ] {
+        let hub = hub(false).await;
+        let mut words = vec!["session", "attach"];
+        words.extend(extra);
+        let output = opi_at(&url_of(&hub), &words).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        let out = stdout(&output);
+        let wires: Vec<&str> = out
+            .lines()
+            .filter(|line| line.starts_with("transport"))
+            .collect();
+        assert_eq!(wires, [line], "{out}");
+        hub.shutdown().await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

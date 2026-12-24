@@ -16,13 +16,13 @@ The [glossary](https://github.com/Rioverz/opi-hub/blob/main/docs/glossary.md) de
 ## What it does
 
 - Lists probes and attaches a debug session to a target. The session stays open after opi-cli exits
-  ([sessions](docs/hub-and-sessions.md)).
-- Programs and erases flash from ELF, Intel HEX or raw images ([flash](docs/rtt-and-flash.md)).
+  ([sessions](https://github.com/Rioverz/opi-cli/blob/main/docs/hub-and-sessions.md)).
+- Programs and erases flash from ELF, Intel HEX or raw images ([flash](https://github.com/Rioverz/opi-cli/blob/main/docs/rtt-and-flash.md)).
 - Streams RTT text from a session and sends stdin to the target.
 - Halts, runs, steps and resets the core; reads and writes registers and memory; sets breakpoints and watchpoints.
 - Prints the one line that connects GDB to a probe's session.
 - Prints every result as one JSON document with `--json`, with stable exit codes for scripts
-  ([JSON and errors](docs/errors.md)).
+  ([JSON and errors](https://github.com/Rioverz/opi-cli/blob/main/docs/errors.md)).
 - Writes a report file you can read before you attach it to a bug report.
 
 ## Install
@@ -53,7 +53,11 @@ be opened, `opi doctor` prints the rule and the commands that install it.
 Attach to a board, flash an image, read its RTT text, then close the session. The hub starts by itself on the first
 command that needs it.
 
+With more than one probe attached, opi-cli asks which to use at a terminal, or exits 2 and lists them in a script;
+`--probe` picks one.
+
 ```console
+opi doctor
 opi probe list
 opi session attach --target STM32F072RB
 opi flash program app.elf
@@ -62,12 +66,12 @@ opi session detach
 ```
 
 `--elf` lets `opi rtt` find the RTT control block from the image instead of scanning RAM. Ctrl-C ends the reader.
-With more than one probe attached, opi-cli asks which to use at a terminal, or exits 2 and lists them in a script;
-`--probe` picks one. With more than one session open, commands that act on a session, such as `flash` and `rtt`,
-need `--session <id>`; `opi session list` shows the ids. `opi gdb` takes `--probe` instead.
+With more than one session open, commands that act on a session, such as `flash` and `rtt`, need `--session <id>`;
+`opi session list` shows the ids. `opi gdb` takes `--probe` instead.
 
 `opi rtt` needs RTT in your firmware. Flashing and debugging work without it. For Rust firmware, the probe-rs
-project's [rtt-target](https://github.com/probe-rs/rtt-target) adds it.
+project's [rtt-target](https://github.com/probe-rs/rtt-target) adds it. For C firmware, SEGGER's
+[RTT sources](https://github.com/SEGGERMicro/RTT) do.
 
 Connecting GDB takes one command:
 
@@ -78,16 +82,17 @@ target extended-remote 127.0.0.1:3333
 
 Paste that line into a GDB for your target's architecture. Each probe keeps its own GDB port, starting at 3333. If
 another of your programs holds that port, the hub picks a free one and `opi gdb` prints it. OpenOCD also uses 3333 by
-default. More in [GDB with opi-cli](docs/gdb.md).
+default. More in [GDB with opi-cli](https://github.com/Rioverz/opi-cli/blob/main/docs/gdb.md).
 
 ## Commands
 
-`opi commands` lists every command with its one-line help; [`docs/commands.md`](docs/commands.md) is generated from the same command tree.
+`opi commands` lists every command with its one-line help; [`docs/commands.md`](https://github.com/Rioverz/opi-cli/blob/main/docs/commands.md) is generated from the same command tree.
 Add `--help` to any command for its options.
 
 | Command | What it does |
 |---|---|
-| `opi hub` | `start`, `status`, `stop`, `doctor`, `trust`, `identity rotate` |
+| `opi hub` | `start`, `status`, `stop`, `trust`, `identity rotate` |
+| `opi doctor` | check the hub and probes and print the next step |
 | `opi probe` | `list`, `vtref` |
 | `opi session` | `attach`, `list`, `status`, `detach`, `watch`, `capabilities` |
 | `opi target` | `list`, `search`, `resolve` |
@@ -113,7 +118,7 @@ Add `--help` to any command for its options.
 | `--json` | One JSON document on stdout | text |
 
 Every connection is TLS, and opi-cli checks the hub's key before it sends anything. Details, the order of lookup and
-the files opi-cli reads are in [Configuration](docs/configuration.md).
+the files opi-cli reads are in [Configuration](https://github.com/Rioverz/opi-cli/blob/main/docs/configuration.md).
 
 ## Supported hardware
 
@@ -149,15 +154,15 @@ OPI.
 
 ## More
 
-- [Commands](docs/commands.md): every command and the feed line format.
-- [Configuration](docs/configuration.md): the hub address, its key, auto-start, files and variables.
-- [Hub and sessions](docs/hub-and-sessions.md): `hub stop` and `--force`, attach, detach, watch.
-- [RTT and flash](docs/rtt-and-flash.md): `opi rtt`, `opi flash`, `opi mem write --verify`.
-- [GDB with opi-cli](docs/gdb.md)
-- [Call stack](docs/call-stack.md): `opi stack`, `--elf` and its two refusals.
-- [Semihosting](docs/semihosting.md): `opi semihosting`, `--semihosting` on attach, the exit code and the gaps.
-- [JSON output, error names and exit codes](docs/errors.md)
-- [Report a bug](docs/report-a-bug.md): the report file and what it leaves out.
+- [Commands](https://github.com/Rioverz/opi-cli/blob/main/docs/commands.md): every command and the feed line format.
+- [Configuration](https://github.com/Rioverz/opi-cli/blob/main/docs/configuration.md): the hub address, its key, auto-start, files and variables.
+- [Hub and sessions](https://github.com/Rioverz/opi-cli/blob/main/docs/hub-and-sessions.md): `hub stop` and `--force`, attach, detach, watch.
+- [RTT and flash](https://github.com/Rioverz/opi-cli/blob/main/docs/rtt-and-flash.md): `opi rtt`, `opi flash`, `opi mem write --verify`.
+- [GDB with opi-cli](https://github.com/Rioverz/opi-cli/blob/main/docs/gdb.md)
+- [Call stack](https://github.com/Rioverz/opi-cli/blob/main/docs/call-stack.md): `opi stack`, `--elf` and its two refusals.
+- [Semihosting](https://github.com/Rioverz/opi-cli/blob/main/docs/semihosting.md): `opi semihosting`, `--semihosting` on attach, the exit code and the gaps.
+- [JSON output, error names and exit codes](https://github.com/Rioverz/opi-cli/blob/main/docs/errors.md)
+- [Report a bug](https://github.com/Rioverz/opi-cli/blob/main/docs/report-a-bug.md): the report file and what it leaves out.
 
 ## Build from source and test
 
@@ -170,12 +175,12 @@ cargo build --release --locked
 
 The binary is `target/release/opi`. Build `opi-hub` and `opi-probe-rs-worker` from the opi-hub commit pinned in
 `Cargo.toml`, and put them beside it. The full list of checks and how the tests find the hub is in
-[Development](docs/development.md).
+[Development](https://github.com/Rioverz/opi-cli/blob/main/docs/development.md).
 
 ## Report a bug
 
 Run `opi diagnostics create --output opi-report.json`, read the file, and attach it to your issue. Nothing is sent
-anywhere. See [Report a bug](docs/report-a-bug.md).
+anywhere. See [Report a bug](https://github.com/Rioverz/opi-cli/blob/main/docs/report-a-bug.md).
 
 ## Licence
 
