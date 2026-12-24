@@ -669,6 +669,40 @@ fn refused_attach() -> Vec<(&'static str, Value)> {
     vec![("probe.list", one_probe()), ("session.attach", refusal)]
 }
 
+/// opi-hub's own detection text, which ends in a full stop
+const DETECTION_FAILED: &str = "Target auto-detection failed.";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_hub_message_ending_in_a_full_stop_takes_the_hint_with_no_doubled_stop() {
+    let refusal = json!({"error": {"code": -32015, "message": DETECTION_FAILED,
+        "data": {"code": "not_detected", "action": "stop", "target_state_uncertain": false}}});
+    let (url, _seen) = recording_hub(
+        true,
+        vec![("probe.list", one_probe()), ("session.attach", refusal)],
+    )
+    .await;
+    let output = opi_at(&url, &["--json", "session", "attach"]).await;
+    assert_eq!(code(&output), Some(4), "{output:?}");
+    let message = document(&output)["error"]["message"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        message
+            .starts_with("Target auto-detection failed; if the chip's identity could not be read"),
+        "{message}"
+    );
+    assert!(!message.contains(".;"), "{message}");
+    assert!(message.contains("`opi target search <part>`"), "{message}");
+    assert!(message.contains("--target NAME"), "{message}");
+
+    let output = opi_at(&url, &["session", "attach"]).await;
+    assert_eq!(code(&output), Some(4), "{output:?}");
+    let text = stderr(&output);
+    assert!(text.contains("Target auto-detection failed; if"), "{text}");
+    assert!(!text.contains(".;"), "{text}");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn attach_sends_the_named_transport_and_null_without_the_option() {
     for (extra, sent) in [
@@ -742,7 +776,7 @@ async fn a_wire_the_hub_refuses_is_its_error_exits_4_and_opens_no_session() {
     let message = error["error"]["message"].as_str().unwrap();
     assert!(message.contains(WIRE_REFUSAL), "{message}");
     // Hint kept with a transport named
-    assert!(message.contains("name the target"), "{message}");
+    assert!(message.contains("--target NAME"), "{message}");
     // Only the session read follows, nothing opens a session
     assert_eq!(
         methods(&seen),
@@ -872,7 +906,7 @@ async fn a_speed_the_probe_refuses_exits_4_with_no_target_hint_and_opens_no_sess
         "{error}"
     );
     let message = error["error"]["message"].as_str().unwrap();
-    assert!(!message.contains("name the target"), "{message}");
+    assert!(!message.contains("--target NAME"), "{message}");
     let output = opi_at(&url, &["--json", "session", "list"]).await;
     assert_eq!(document(&output)["result"]["sessions"], json!([]));
 
@@ -880,7 +914,7 @@ async fn a_speed_the_probe_refuses_exits_4_with_no_target_hint_and_opens_no_sess
     assert_eq!(code(&output), Some(4), "{output:?}");
     let text = stderr(&output);
     assert!(text.contains("opi: error:"), "{text}");
-    assert!(!text.contains("name the target"), "{text}");
+    assert!(!text.contains("--target NAME"), "{text}");
     hub.shutdown().await;
 }
 
@@ -902,14 +936,14 @@ async fn a_cjtag_form_the_probe_cannot_drive_shows_the_refusal_with_no_target_hi
         );
         let message = error["error"]["message"].as_str().unwrap();
         assert!(message.contains(&refusal), "{message}");
-        assert!(!message.contains("name the target"), "{message}");
+        assert!(!message.contains("--target NAME"), "{message}");
 
         let output = opi_at(&url, &words[1..]).await;
         assert_eq!(code(&output), Some(4), "{wire}: {output:?}");
         let text = stderr(&output);
         assert!(text.contains("opi: error:"), "{text}");
         assert!(text.contains(&refusal), "{text}");
-        assert!(!text.contains("name the target"), "{text}");
+        assert!(!text.contains("--target NAME"), "{text}");
     }
     let output = opi_at(&url, &["--json", "session", "list"]).await;
     assert_eq!(document(&output)["result"]["sessions"], json!([]));

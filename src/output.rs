@@ -356,7 +356,10 @@ impl Failure {
         Self::own(
             Exit::Usage,
             OwnName::ConfirmationNeeded,
-            format!("{what}; no terminal to ask on: pass --yes to go ahead; nothing was done"),
+            format!(
+                "{}; no terminal to ask on: pass --yes to go ahead; nothing was done",
+                what.trim_end_matches('.')
+            ),
         )
     }
 

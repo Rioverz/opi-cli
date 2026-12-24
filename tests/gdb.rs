@@ -355,7 +355,7 @@ async fn a_chip_that_cannot_be_identified_exits_4_and_says_to_name_the_target() 
     let error = document(&output);
     assert_eq!(error["error"]["name"], "detection_failed", "{error}");
     let message = error["error"]["message"].as_str().unwrap();
-    assert!(message.contains("name the target"), "{message}");
+    assert!(message.contains("--target NAME"), "{message}");
     assert!(message.contains(GDB_AGAIN), "{message}");
     // The attach is the last call and names no target
     assert_eq!(
@@ -367,6 +367,28 @@ async fn a_chip_that_cannot_be_identified_exits_4_and_says_to_name_the_target() 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_hub_message_ending_in_a_full_stop_takes_the_hint_with_no_doubled_stop() {
+    let mut answers = unidentified(Some("not_detected"));
+    let refusal = &mut answers.last_mut().unwrap().1;
+    refusal["error"]["message"] = "Target auto-detection failed.".into();
+    let (url, _seen) = recording_hub(true, answers).await;
+    let output = opi_at(&url, &["--json", "gdb"]).await;
+    assert_eq!(code(&output), Some(4), "{output:?}");
+    let message = document(&output)["error"]["message"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        message
+            .starts_with("Target auto-detection failed; if the chip's identity could not be read"),
+        "{message}"
+    );
+    assert!(!message.contains(".;"), "{message}");
+    assert!(message.contains("`opi target search <part>`"), "{message}");
+    assert!(message.ends_with(GDB_AGAIN), "{message}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_detection_failure_with_no_reason_exits_4_with_no_hint() {
     let (url, _seen) = recording_hub(true, unidentified(None)).await;
     let output = opi_at(&url, &["--json", "gdb"]).await;
@@ -375,6 +397,6 @@ async fn a_detection_failure_with_no_reason_exits_4_with_no_hint() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(!message.contains("name the target"), "{message}");
+    assert!(!message.contains("--target NAME"), "{message}");
     assert!(!message.contains(GDB_AGAIN), "{message}");
 }

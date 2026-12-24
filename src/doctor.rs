@@ -408,6 +408,11 @@ impl Report {
             && let Some(next) = self.next()
         {
             let _ = writeln!(text, "Next: {next}");
+            let _ = writeln!(
+                text,
+                "If attach cannot identify the chip: `opi target search <part>` finds its name, \
+                 then add --target NAME"
+            );
         }
         text.push_str(&key_and_log_text(&self.doctor));
         text

@@ -68,7 +68,7 @@ async fn run(client: &Client, asked: &Asked<'_>) -> Result<Rendered, Failure> {
             let mut failure = Failure::changing(&error);
             // Way back to opi gdb after the hint
             if let Some(hint) = attach_hint(None, &error) {
-                failure.message.push_str(hint);
+                failure.message = format!("{}{hint}", failure.message.trim_end_matches('.'));
                 failure.message.push_str(", then run `opi gdb` again");
             }
             failure

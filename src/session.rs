@@ -48,7 +48,8 @@ pub async fn attach(
         Err(error) => {
             let mut failure = Failure::changing(&error);
             if let Some(hint) = attach_hint(target, &error) {
-                failure.message.push_str(hint);
+                // The hub's message may end in a full stop
+                failure.message = format!("{}{hint}", failure.message.trim_end_matches('.'));
             }
             // Name session already on probe
             if failure.code.is_some()
@@ -360,9 +361,19 @@ pub(crate) fn attach_hint(target: Option<&str>, error: &ClientError) -> Option<&
                 })
     );
     (target.is_none() && identify_failed).then_some(
-        "; if the chip's identity could not be read, name the target (opi session attach \
-         --target NAME) to attach without it",
+        "; if the chip's identity could not be read, find its name with `opi target search \
+         <part>` and name it (opi session attach --target NAME) to attach without it",
     )
+}
+
+/// The wire protocol this session runs on, not what the probe can do
+fn transport_in_use(swd: bool, jtag: bool) -> String {
+    match (swd, jtag) {
+        (true, false) => "SWD".to_owned(),
+        (false, true) => "JTAG".to_owned(),
+        (true, true) => "SWD and JTAG".to_owned(),
+        (false, false) => "neither SWD nor JTAG".to_owned(),
+    }
 }
 
 async fn list_sessions(client: &Client) -> Result<Vec<SessionStatus>, opi_client::ClientError> {
@@ -497,8 +508,10 @@ pub fn capabilities_text(id: SessionId, capabilities: &Capabilities) -> String {
             "trace",
             unless(capabilities.trace, "opi-hub has no trace yet"),
         ),
-        ("swd", yes_no(capabilities.swd)),
-        ("jtag", yes_no(capabilities.jtag)),
+        (
+            "transport in use",
+            transport_in_use(capabilities.swd, capabilities.jtag),
+        ),
         (
             "attach under reset",
             yes_no(capabilities.attach_under_reset),

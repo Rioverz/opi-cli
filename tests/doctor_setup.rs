@@ -84,6 +84,10 @@ fn lines_from<'a>(out: &'a str, prefix: &str) -> Vec<&'a str> {
         .collect()
 }
 
+/// Line under Next on how to find a chip name
+const IDENTIFY_LINE: &str = "If attach cannot identify the chip: `opi target search <part>` finds \
+     its name, then add --target NAME";
+
 /// The one line of out that starts with prefix
 fn line_from<'a>(out: &'a str, prefix: &str) -> &'a str {
     let found = lines_from(out, prefix);
@@ -160,6 +164,7 @@ async fn assert_setup_failure_text(url: &str, hub_log: &str) -> String {
         "{out}"
     );
     assert!(lines_from(&out, "Next: ").is_empty(), "{out}");
+    assert!(!out.contains("opi target search"), "{out}");
     assert!(stderr(&output).contains("opi: error:"), "{output:?}");
     out
 }
@@ -416,6 +421,12 @@ async fn one_available_and_one_denied_probe_exit_0_and_print_both() {
         "Next: opi session attach --probe good",
         "{out}"
     );
+    // The way to a chip name follows Next directly
+    let after_next = out
+        .lines()
+        .skip_while(|line| !line.starts_with("Next: "))
+        .nth(1);
+    assert_eq!(after_next, Some(IDENTIFY_LINE), "{out}");
     hub.shutdown().await;
 }
 
