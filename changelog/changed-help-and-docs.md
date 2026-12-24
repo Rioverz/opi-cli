@@ -1,0 +1,1 @@
+The help and docs now say more: `opi debug halt` leaves peripheral timers running unless the chip's debug freeze bits are set, `opi debug reset` does not wait for the firmware to start up, `opi mem read --json` gives data as base64, `opi mem write --verify` checks once, and flash progress counts whole sectors.

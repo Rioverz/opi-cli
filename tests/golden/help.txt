@@ -392,15 +392,28 @@ Options:
 $ opi debug halt --help
 Halt the core
 
+Peripheral timers and watchdogs keep running while the core is halted, unless the chip's debug freeze bits are set, for example with opi mem write
+
 Usage: opi debug halt [OPTIONS]
 
 Options:
-      --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
-      --timeout-ms <MS>   How long opi-hub waits for the halt; default: the hub's
-      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
-  -h, --help              Print help
-  -V, --version           Print version
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+
+      --session <ID>
+          The session, by default the only usable one, see docs/hub-and-sessions.md
+
+      --timeout-ms <MS>
+          How long opi-hub waits for the halt; default: the hub's
+
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
 
 $ opi debug run --help
 Let the core run
@@ -429,14 +442,25 @@ Options:
 $ opi debug reset --help
 Reset the core and let it run
 
+It does not wait for the firmware to start up. To stop at a known point, use reset-halt, set a breakpoint, then run
+
 Usage: opi debug reset [OPTIONS]
 
 Options:
-      --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
-      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
-  -h, --help              Print help
-  -V, --version           Print version
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+
+      --session <ID>
+          The session, by default the only usable one, see docs/hub-and-sessions.md
+
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
 
 $ opi debug reset-halt --help
 Reset the core and halt it at the reset vector
@@ -540,6 +564,8 @@ Options:
 $ opi mem read --help
 Read a block of memory; needs no control
 
+With --json, data is base64, as opi-hub sends it
+
 Usage: opi mem read [OPTIONS] <ADDRESS> <LENGTH>
 
 Arguments:
@@ -598,7 +624,7 @@ Options:
           - 32: 32-bit accesses
 
       --verify
-          Read the bytes back after the write and exit 8 at the first byte that differs. Reading can change a peripheral register, for example clear a flag or pop a FIFO. A match proves only that the bytes read back as written, so a write of bytes the address already held looks the same as a dropped one. A running core, DMA or a forced control take-over can change the span between the write and the read. A mismatch at a flash address means the chip dropped the write, use opi flash for flash
+          Read the bytes back after the write and exit 8 at the first byte that differs. Reading can change a peripheral register, for example clear a flag or pop a FIFO. A match proves only that the bytes read back as written, so a write of bytes the address already held looks the same as a dropped one. A running core, DMA or a forced control take-over can change the span between the write and the read. It checks once, right after the write. A mismatch at a flash address means the chip dropped the write, use opi flash for flash
 
       --client-id <NAME>
           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name

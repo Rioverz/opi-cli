@@ -6,6 +6,8 @@ and writes memory and registers, controls the core, and streams RTT log text fro
 [![version](https://img.shields.io/github/v/release/Rioverz/opi?label=version)](https://github.com/Rioverz/opi/releases)
 [![licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 
+This page describes main. For an installed release, see that release's tag and [CHANGELOG.md](CHANGELOG.md).
+
 opi-cli is a client of opi-hub, the OPI background service that owns the probes. The commands that reach a probe are
 calls to the hub, and the hub starts on demand the first time a command needs it. You type opi-cli as `opi`.
 For the whole system see the [OPI overview](https://github.com/Rioverz/opi).
