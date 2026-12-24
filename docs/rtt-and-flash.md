@@ -27,7 +27,7 @@ the target's RTT attached again, opi-hub waiting for the control block) and the 
 |---|---|
 | `--channel <n>` | The up channel to read. Default 0. |
 | `--from latest` | Start with what comes next. The default. |
-| `--from oldest` | Start with what the hub kept. |
+| `--from oldest` | Start with what the hub kept. It can hold text from before a flash or reset. The note that the target's RTT attached again marks where the new run starts. |
 | `--from <offset>` | Start at that byte. |
 | `--elf <file>` | Read the image's `_SEGGER_RTT` symbol and send the exact control block address. |
 | `--control-block <address>` | Give the address (decimal or 0x hex) and send the exact control block. |
@@ -43,7 +43,7 @@ symbol-table order, as the hub's debug engine does.
 
 | What happens | Exit |
 |---|---|
-| Ctrl-C (Ctrl-Break on Windows) or SIGTERM, from its start on. With `--input`, control is released first | 0 |
+| Ctrl-C (Ctrl-Break on Windows) or SIGTERM, from its start on. With `--input`, control is released first. The end is `"ended": "interrupted"`, and the stderr line starts `rtt ended: interrupted`. Stopping it with the `timeout` command ends this way too: opi exits 0, `timeout` itself returns 124 | 0 |
 | The reader closes stdout (`stdout_closed`; on Linux, at once for a pipe) | 0 |
 | The session closes, or is detached by a probe loss (`"ended": "session_closed"`) | 0 |
 | The hub stops (`"ended": "hub_stopped"` with a `cause` member, and `opi: note: opi-hub stopped: <cause>` on stderr) | 0 |
@@ -96,7 +96,9 @@ refuses the option before anything is erased.
 
 `opi flash` prints its flash line and each event as it arrives, then the hub's result. Events go to stderr, or to
 stdout as JSON Lines with `--json`. On stderr each progress event reads
-`flash.progress <session>: <stage> <done> / <total>`, such as `program 28 KiB / 56 KiB`.
+`flash.progress <session>: <stage> <done> / <total>`, such as `program 28 KiB / 56 KiB`. Each stage (erase,
+program, verify) counts whole flash sectors, so its total can exceed the image. The result's `bytes_written`
+(`bytes written` in text) counts the image's bytes.
 
 - If the hub or opi-cli drops progress events, the flash prints one note, `progress events were lost`, on stderr (also
   with `--json`) and goes on to its result.
@@ -141,7 +143,8 @@ the client's bound, or whose connection is lost or hub stops under it, exits 9 a
 
 `opi mem write --verify` reads the span back with the same width while it still holds control. It exits 8 at the first
 byte that differs, naming its address and both values. A read-back that fails after the write exits as `opi mem read`
-would and notes the write's operation.
+would and notes the write's operation. The check covers that moment only. A later change by the core or DMA
+is not seen.
 
 ## See also
 

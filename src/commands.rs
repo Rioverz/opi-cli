@@ -338,6 +338,9 @@ pub enum TargetVerb {
 #[derive(Debug, Subcommand)]
 pub enum DebugVerb {
     /// Halt the core
+    ///
+    /// Peripheral timers and watchdogs keep running while the core is halted, unless the
+    /// chip's debug freeze bits are set, for example with opi mem write
     Halt {
         #[command(flatten)]
         session: SessionArg,
@@ -355,6 +358,9 @@ pub enum DebugVerb {
         session: SessionArg,
     },
     /// Reset the core and let it run
+    ///
+    /// It does not wait for the firmware to start up. To stop at a known point, use
+    /// reset-halt, set a breakpoint, then run
     Reset {
         #[command(flatten)]
         session: SessionArg,
@@ -412,6 +418,8 @@ pub enum RegVerb {
 #[derive(Debug, Subcommand)]
 pub enum MemVerb {
     /// Read a block of memory; needs no control
+    ///
+    /// With --json, data is base64, as opi-hub sends it
     Read {
         /// The first address, decimal or 0x hex
         #[arg(value_parser = number::u64_value)]
@@ -442,8 +450,9 @@ pub enum MemVerb {
         /// bytes read back as written, so a write of bytes the address
         /// already held looks the same as a dropped one. A running core, DMA
         /// or a forced control take-over can change the span between the
-        /// write and the read. A mismatch at a flash address means the chip
-        /// dropped the write, use opi flash for flash
+        /// write and the read. It checks once, right after the write. A
+        /// mismatch at a flash address means the chip dropped the write, use
+        /// opi flash for flash
         #[arg(long)]
         verify: bool,
         #[command(flatten)]
