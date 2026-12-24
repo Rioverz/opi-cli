@@ -89,6 +89,11 @@ pub(crate) fn attached_text(status: &SessionStatus) -> String {
         // String write cannot fail
         let _ = writeln!(out, "probe clock: {khz} kHz");
     }
+    if let Some(target) = &status.target {
+        let wire = encoded_text(&target.transport);
+        // String write cannot fail
+        let _ = writeln!(out, "transport: {wire}");
+    }
     if let Some(warning) = status
         .target
         .as_ref()

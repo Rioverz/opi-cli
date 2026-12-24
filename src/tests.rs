@@ -1659,18 +1659,19 @@ fn an_erase_of_an_unverified_session_says_so_after_the_flash_line_and_marks_its_
 fn the_attach_text_names_the_targets_identity_warning_by_its_wire_word() {
     const ATTACHED: &str = "attached session sess-7f3b2c9d4e1a4b8c9d0e1f2a3b4c5d6e: \
                             STM32F072RB on scripted-probe, halted, controller none\n";
+    const WIRE: &str = "transport: swd\n";
     const STAYS_OPEN: &str = "it stays open after opi-cli exits; `opi session detach` closes it\n";
 
     for word in ["identity_unverified", "a_later_warning"] {
         assert_eq!(
             crate::session::attached_text(&erase_status(Some(word))),
-            format!("{ATTACHED}identity warning: {word}\n{STAYS_OPEN}"),
+            format!("{ATTACHED}{WIRE}identity warning: {word}\n{STAYS_OPEN}"),
             "{word}"
         );
     }
     assert_eq!(
         crate::session::attached_text(&erase_status(None)),
-        format!("{ATTACHED}{STAYS_OPEN}")
+        format!("{ATTACHED}{WIRE}{STAYS_OPEN}")
     );
 
     let mut clocked = erase_status(Some("identity_unverified"));
@@ -1678,7 +1679,7 @@ fn the_attach_text_names_the_targets_identity_warning_by_its_wire_word() {
     assert_eq!(
         crate::session::attached_text(&clocked),
         format!(
-            "{ATTACHED}probe clock: 4000 kHz\nidentity warning: identity_unverified\n{STAYS_OPEN}"
+            "{ATTACHED}probe clock: 4000 kHz\n{WIRE}identity warning: identity_unverified\n{STAYS_OPEN}"
         )
     );
 }

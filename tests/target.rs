@@ -204,3 +204,35 @@ async fn a_resolve_transport_that_is_not_a_wire_name_is_a_usage_error_and_reache
         );
     }
 }
+
+/// opi-hub's own detection text, which ends in a full stop
+const DETECTION_FAILED: &str = "Target auto-detection failed.";
+
+/// Error message of a resolve the hub refuses with this reason
+async fn resolve_refused_with(reason: &str) -> String {
+    let refusal = json!({"error": {"code": -32015, "message": DETECTION_FAILED,
+        "data": {"code": reason, "action": "stop", "target_state_uncertain": false}}});
+    let answers = vec![("probe.list", one_probe()), ("target.resolve", refusal)];
+    let (url, _seen) = recording_hub(true, answers).await;
+    let output = opi_at(&url, &["--json", "target", "resolve"]).await;
+    assert_eq!(code(&output), Some(4), "{reason}: {output:?}");
+    let error = document(&output)["error"].clone();
+    assert_eq!(error["name"], "detection_failed", "{error}");
+    error["message"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_detection_says_how_to_find_the_name_and_a_refused_clock_or_wire_does_not() {
+    let message = resolve_refused_with("not_detected").await;
+    assert!(
+        message.starts_with("Target auto-detection failed;"),
+        "{message}"
+    );
+    assert!(!message.contains(".;"), "{message}");
+    assert!(message.contains("`opi target search <part>`"), "{message}");
+    assert!(message.contains("--target NAME"), "{message}");
+
+    for reason in ["unsupported_speed", "transport_select_failed"] {
+        assert_eq!(resolve_refused_with(reason).await, DETECTION_FAILED);
+    }
+}

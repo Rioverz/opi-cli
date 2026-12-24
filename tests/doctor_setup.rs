@@ -85,8 +85,8 @@ fn lines_from<'a>(out: &'a str, prefix: &str) -> Vec<&'a str> {
 }
 
 /// Line under Next on how to find a chip name
-const IDENTIFY_LINE: &str = "If attach cannot identify the chip: `opi target search <part>` finds \
-     its name, then add --target NAME";
+const IDENTIFY_LINE: &str = "Or name the chip: `opi target search <part>` finds its name, then \
+     add --target NAME. Some chips need it";
 
 /// The one line of out that starts with prefix
 fn line_from<'a>(out: &'a str, prefix: &str) -> &'a str {
@@ -427,6 +427,43 @@ async fn one_available_and_one_denied_probe_exit_0_and_print_both() {
         .skip_while(|line| !line.starts_with("Next: "))
         .nth(1);
     assert_eq!(after_next, Some(IDENTIFY_LINE), "{out}");
+    hub.shutdown().await;
+}
+
+/// Doctor text without the lines that only list probes and findings
+fn advice_of(out: &str) -> String {
+    out.lines()
+        .filter(|line| !line.starts_with("Probe: ") && !line.starts_with("Finding: "))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_free_probes_are_both_named_as_ones_to_attach_and_a_denied_one_is_not() {
+    let hub = discovering(ScriptedDiscoverySource::probes(vec![
+        record("free-a", ConnectionState::Available),
+        record("denied", ConnectionState::PermissionDenied),
+        record("free-b", ConnectionState::Available),
+    ]))
+    .await;
+    let url = url_of(&hub);
+
+    let output = opi_at(&url, &["doctor"]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let advice = advice_of(&stdout(&output));
+    assert!(
+        advice.contains("free-a") && advice.contains("free-b"),
+        "{advice}"
+    );
+    assert!(!advice.contains("denied"), "{advice}");
+    assert!(advice.contains("opi target search <part>"), "{advice}");
+
+    let (exit, found) = json_run(&url, &["doctor"]).await;
+    assert_eq!(exit, Some(0), "{found}");
+    assert_eq!(
+        found["result"]["next"], "opi session attach --probe free-a",
+        "{found}"
+    );
     hub.shutdown().await;
 }
 

@@ -324,18 +324,24 @@ impl Report {
         Path::new(&self.status.log_dir).join(HUB_LOG_FILE)
     }
 
-    /// The next command, which runs as written; none when no probe is free
+    /// One attach command per free probe, each runs as written
     /// Attach looks at every listed probe, so a list of more than one needs --probe
-    fn next(&self) -> Option<String> {
-        let free = self
-            .probes
+    fn attach_commands(&self) -> impl Iterator<Item = String> + '_ {
+        self.probes
             .iter()
-            .find(|probe| probe.state() == Some(ProbeConnectionState::Available))?;
-        Some(if self.probes.len() > 1 {
-            format!("opi session attach --probe {}", free.identity.selector)
-        } else {
-            "opi session attach".to_owned()
-        })
+            .filter(|probe| probe.state() == Some(ProbeConnectionState::Available))
+            .map(|free| {
+                if self.probes.len() > 1 {
+                    format!("opi session attach --probe {}", free.identity.selector)
+                } else {
+                    "opi session attach".to_owned()
+                }
+            })
+    }
+
+    /// The next command; none when no probe is free
+    fn next(&self) -> Option<String> {
+        self.attach_commands().next()
     }
 
     fn json(&self, status: &str) -> Result<Value, Failure> {
@@ -408,10 +414,13 @@ impl Report {
             && let Some(next) = self.next()
         {
             let _ = writeln!(text, "Next: {next}");
+            for other in self.attach_commands().skip(1) {
+                let _ = writeln!(text, "  or: {other}");
+            }
             let _ = writeln!(
                 text,
-                "If attach cannot identify the chip: `opi target search <part>` finds its name, \
-                 then add --target NAME"
+                "Or name the chip: `opi target search <part>` finds its name, then add --target NAME. \
+                 Some chips need it"
             );
         }
         text.push_str(&key_and_log_text(&self.doctor));
