@@ -1,0 +1,125 @@
+# The opi-cli tests on Windows
+# No secret, and the opi-hub URL and rev come from Cargo.toml
+name: windows
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    # Enough for a build with no cache
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: "0"
+      PYTHONUTF8: "1"
+    steps:
+      - name: Cargo folders
+        # Short name, or the longest path in the probe-rs checkout passes
+        # the 259 characters Windows allows
+        run: |
+          echo "CARGO_HOME=$GITHUB_WORKSPACE\\cargo" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE\\cache\\cargo-target" >> "$GITHUB_ENV"
+
+      - name: Keep LF line ends
+        # Git for Windows turns them into CRLF by default
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: opi-cli
+
+      - name: Files have LF line ends
+        working-directory: opi-cli
+        run: |
+          if git ls-files --eol | grep '^i/lf *w/crlf'; then
+            echo "the checkout turned LF into CRLF in the files above" >&2
+            exit 1
+          fi
+
+      - name: Toolchain
+        # The log names the host, x86_64-pc-windows-msvc
+        working-directory: opi-cli
+        run: |
+          rustup toolchain install
+          rustc -Vv
+
+      - name: Pinned opi-hub
+        id: hub
+        # Cargo.toml only, as Cargo.lock also holds the probe-rs fork rev
+        working-directory: opi-cli
+        run: |
+          pins=$(grep -E 'git = "https://[^"]+/opi-hub"' Cargo.toml |
+            sed -E 's/.*git = "([^"]+)".*rev = "([0-9a-f]{40})".*/\1 \2/' | sort -u)
+          if [ "$(printf '%s\n' "$pins" | wc -l)" -ne 1 ] || [ "$(printf '%s\n' "$pins" | wc -w)" -ne 2 ]; then
+            echo "Cargo.toml must pin every opi-hub crate to one URL and rev: $pins" >&2
+            exit 1
+          fi
+          read -r url rev <<< "$pins"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+
+      - name: Cargo sources cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            cargo/registry
+            cargo/git
+          key: windows-sources-${{ hashFiles('opi-cli/rust-toolchain.toml') }}-${{ hashFiles('opi-cli/Cargo.lock') }}
+          restore-keys: windows-sources-${{ hashFiles('opi-cli/rust-toolchain.toml') }}-
+
+      - name: Cargo build cache
+        # Exact key only so the saved entry holds one build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache/cargo-target
+          key: windows-build-${{ hashFiles('opi-cli/rust-toolchain.toml', 'opi-cli/Cargo.lock', 'opi-cli/.github/workflows/windows.yml') }}
+
+      - name: opi-hub binaries cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache/hub-target
+          key: windows-hub-${{ steps.hub.outputs.rev }}
+
+      - name: opi-hub binaries
+        # The tests run the hub and worker built from the rev they link
+        env:
+          HUB_URL: ${{ steps.hub.outputs.url }}
+          HUB_REV: ${{ steps.hub.outputs.rev }}
+        run: |
+          bin="$GITHUB_WORKSPACE\\cache\\hub-target\\debug"
+          if [ ! -x "$bin\\opi-hub.exe" ] || [ ! -x "$bin\\opi-scripted-worker.exe" ]; then
+            git init -q opi-hub
+            git -C opi-hub fetch -q --depth 1 "$HUB_URL" "$HUB_REV"
+            git -C opi-hub checkout -q FETCH_HEAD
+            # In opi-hub, so its own rust-toolchain.toml picks the toolchain
+            (cd opi-hub && cargo build --locked -p opi-hub --bin opi-hub \
+              -p opi-scripted-worker --bin opi-scripted-worker --target-dir ../cache/hub-target)
+          fi
+          echo "OPI_HUB_BIN=$bin\\opi-hub.exe" >> "$GITHUB_ENV"
+          echo "OPI_SCRIPTED_WORKER=$bin\\opi-scripted-worker.exe" >> "$GITHUB_ENV"
+
+      - name: Test
+        working-directory: opi-cli
+        # The first run only lists the tests, for the check of the skip list
+        run: |
+          mapfile -t skips < <(python ci/windows_skips.py args)
+          cargo test --locked -- --list 2>&1 | tee ../tests.log
+          cargo test --locked --no-fail-fast -- "${skips[@]}" 2>&1 | tee -a ../tests.log
+
+      - name: The skip list matches what ran
+        if: always()
+        working-directory: opi-cli
+        run: python ci/windows_skips.py check ../tests.log
