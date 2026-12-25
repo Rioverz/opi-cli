@@ -27,8 +27,10 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - name: Cargo folders
+        # Short name, or the longest path in the probe-rs checkout passes
+        # the 259 characters Windows allows
         run: |
-          echo "CARGO_HOME=$GITHUB_WORKSPACE\\cache\\cargo-home" >> "$GITHUB_ENV"
+          echo "CARGO_HOME=$GITHUB_WORKSPACE\\cargo" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE\\cache\\cargo-target" >> "$GITHUB_ENV"
 
       - name: Keep LF line ends
@@ -73,8 +75,8 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            cache/cargo-home/registry
-            cache/cargo-home/git
+            cargo/registry
+            cargo/git
           key: windows-sources-${{ hashFiles('opi-cli/rust-toolchain.toml') }}-${{ hashFiles('opi-cli/Cargo.lock') }}
           restore-keys: windows-sources-${{ hashFiles('opi-cli/rust-toolchain.toml') }}-
 
