@@ -33,10 +33,6 @@ jobs:
           echo "CARGO_HOME=$GITHUB_WORKSPACE\\cargo" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE\\cache\\cargo-target" >> "$GITHUB_ENV"
 
-      - name: Keep LF line ends
-        # Git for Windows turns them into CRLF by default
-        run: git config --global core.autocrlf false
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: opi-cli
