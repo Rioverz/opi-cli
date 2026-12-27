@@ -351,6 +351,25 @@ impl Failure {
         )
     }
 
+    /// Not the hub, plus the way out if that record's hub has ended
+    pub(crate) fn with_delete_step(mut self, discovery: &Path) -> Self {
+        self.message = format!(
+            "{}. If the opi-hub of that record no longer runs, delete {}.",
+            self.message,
+            discovery.display()
+        );
+        self
+    }
+
+    /// Not the hub, plus the way out for a running hub of another Hub API
+    pub(crate) fn with_end_by_hand_step(mut self, endpoint: &str) -> Self {
+        self.message = format!(
+            "{}. End the opi-hub of another Hub API that answers at {endpoint} by hand.",
+            self.message
+        );
+        self
+    }
+
     /// Yes needed with no terminal and no yes flag
     pub fn confirmation_needed(what: &str) -> Self {
         Self::own(
@@ -617,6 +636,9 @@ impl Failure {
     ///
     /// Timeout exits 3 like a refused connect
     pub fn connect(endpoint: &str, error: &ClientError) -> Self {
+        if let ClientError::Incompatible { api_version, .. } = error {
+            return Self::incompatible(endpoint, None, api_version);
+        }
         let mut failure = Self::client(error);
         if matches!(
             error,
@@ -633,6 +655,27 @@ impl Failure {
             failure.message = format!("no opi-hub answers at {endpoint}: {error}");
         }
         failure
+    }
+
+    /// Hub of another Hub API, no command sent
+    ///
+    /// A pid names a hub found by its record, None one named
+    pub(crate) fn incompatible(endpoint: &str, pid: Option<u32>, api_version: &str) -> Self {
+        let (hub, next) = match pid {
+            Some(pid) => (
+                format!("the opi-hub at {endpoint} (pid {pid})"),
+                INCOMPATIBLE_RECORD_NEXT,
+            ),
+            None => (
+                format!("the opi-hub at {endpoint}"),
+                INCOMPATIBLE_NAMED_NEXT,
+            ),
+        };
+        Self::own(
+            Exit::Hub,
+            OwnName::ProtocolMismatch,
+            incompatible_message(&hub, api_version, next),
+        )
     }
 
     /// Call failed
@@ -670,17 +713,11 @@ impl Failure {
             ClientError::Closed => Self::local(exit, OwnName::ConnectionClosed, error),
             ClientError::HubStopped(_) => Self::local(exit, OwnName::HubStopped, error),
             ClientError::Timeout => Self::local(exit, OwnName::Timeout, error),
-            ClientError::Incompatible {
-                api_version,
-                min_client_api_version,
-            } => Self::own(
+            // Every connect names its endpoint, this arm only matches
+            ClientError::Incompatible { api_version, .. } => Self::own(
                 exit,
                 OwnName::ProtocolMismatch,
-                format!(
-                    "opi-hub speaks {api_version} (oldest client {min_client_api_version}) and this opi-cli \
-                     speaks {RPC_API_VERSION}: this hub accepts an opi-cli whose API version is \
-                     caret-compatible with {api_version}"
-                ),
+                incompatible_message("the opi-hub", api_version, INCOMPATIBLE_NAMED_NEXT),
             ),
             ClientError::Access(_) => Self::local(exit, OwnName::HubAccess, error),
         }
@@ -1043,4 +1080,20 @@ pub fn print(
             failure.exit
         }
     }
+}
+
+/// Next step for an incompatible hub found by its record
+const INCOMPATIBLE_RECORD_NEXT: &str = "Check that opi and the opi-hub it starts (the one next to opi, else \
+     the first on PATH) are from the same release, update the older one if not, and try again. If this error stays, \
+     end the running hub with `opi hub stop --force`: its sessions end and a flash it runs is cut.";
+
+/// Next step for an incompatible hub named by URL
+const INCOMPATIBLE_NAMED_NEXT: &str = "Connect to an opi-hub of this release.";
+
+/// Incompatible hub message: who, both API versions, next step
+fn incompatible_message(hub: &str, api_version: &str, next: &str) -> String {
+    format!(
+        "{hub} uses Hub API {api_version} and this opi uses {RPC_API_VERSION}, so no command was \
+         sent. {next}"
+    )
 }

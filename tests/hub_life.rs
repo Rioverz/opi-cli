@@ -36,8 +36,8 @@ const ALLOWS_UNATTENDED: &str = "opi-hub: warning: --allow-unattended-takeover:"
 /// opi-hub log line when unattended takeover is refused
 const REFUSES_UNATTENDED: &str = "opi-hub: unattended takeover refused";
 /// opi-cli question line when a forced stop cuts a flash
-const FLASH_CUT: &str =
-    "A flash it runs is cut; the next opi-hub reports that probe and target flash-uncertain.";
+const FLASH_CUT: &str = "Its sessions end, and a flash it runs is cut; the next opi-hub reports \
+     that probe and target flash-uncertain.";
 /// opi-cli line when the hub was already running, takeover flag given
 const NO_EFFECT_UNATTENDED: &str = "--allow-unattended-takeover had no effect: opi-hub was already running (stop it, then start it with --allow-unattended-takeover)";
 /// Connections the hang mode fake hub has accepted, in data dir
@@ -586,7 +586,7 @@ fn a_hub_that_exits_before_it_answers_exits_3_and_its_output_is_in_the_log() {
     let output = install.opi(&["--json", "probe", "list"]);
     assert_eq!(code(&output), Some(3), "{output:?}");
     let error = document(&output)["error"].clone();
-    assert_eq!(error["name"], "hub_exited");
+    assert_eq!(error["name"], "hub_exited", "{error}");
     assert_own(&error);
     let log = install.log_dir().join(HUB_OUTPUT_LOG);
     assert!(
@@ -1004,6 +1004,28 @@ fn force_on_a_terminal_kills_nothing_when_the_hub_ended_during_the_question() {
     assert!(!install.data.join(HUB_LOCK_FILE).exists());
 }
 
+/// opi-hub ended before the stop, nothing asked or killed and files removed
+#[test]
+fn force_removes_the_files_of_a_hub_that_ended_without_asking() {
+    let install = Install::new(Hub::Fake("hang"));
+    install.launch("opi-hub", &[]);
+    let record = install.wait_for_record();
+    let pid = record["pid"].as_u64().unwrap();
+    {
+        let mut launched = install.launched.lock().unwrap();
+        launched[0].kill().unwrap();
+        launched[0].wait().unwrap();
+    }
+    let output = install.opi(&["hub", "stop", "--force"]);
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        format!("opi-hub pid {pid} was no longer running; removed its stale files\n")
+    );
+    assert!(install.record().is_none());
+    assert!(!install.data.join(HUB_LOCK_FILE).exists());
+}
+
 /// Force stop with terminal on stdin, run between, then answer yes
 #[cfg(target_os = "linux")]
 fn force_stop_on_a_terminal(install: &Install, between: impl FnOnce()) -> Output {
@@ -1048,6 +1070,14 @@ fn wait_for_zombie(pid: u32) {
     }
 }
 
+/// The step of a forced stop refused at a pid that is not the recorded hub
+fn delete_step(install: &Install) -> String {
+    format!(
+        ". If the opi-hub of that record no longer runs, delete {}.",
+        install.data.join(DISCOVERY_FILE).display()
+    )
+}
+
 #[test]
 fn force_refuses_a_process_that_is_not_the_recorded_hub() {
     // Other program at recorded pid
@@ -1059,10 +1089,9 @@ fn force_refuses_a_process_that_is_not_the_recorded_hub() {
     assert_eq!(code(&output), Some(3), "{output:?}");
     let error = document(&output)["error"].clone();
     assert_eq!(error["name"], "not_the_hub");
-    assert!(
-        error["message"].as_str().unwrap().contains("not opi-hub"),
-        "{error}"
-    );
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("not opi-hub"), "{error}");
+    assert!(message.ends_with(&delete_step(&install)), "{message}");
     assert_eq!(install.processes().len(), 1, "nothing was ended");
     assert!(install.record().is_some());
 
@@ -1074,13 +1103,9 @@ fn force_refuses_a_process_that_is_not_the_recorded_hub() {
     assert_eq!(code(&output), Some(3), "{output:?}");
     let error = document(&output)["error"].clone();
     assert_eq!(error["name"], "not_the_hub");
-    assert!(
-        error["message"]
-            .as_str()
-            .unwrap()
-            .contains("another process"),
-        "{error}"
-    );
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains(" ms, but the record says "), "{error}");
+    assert!(message.ends_with(&delete_step(&install)), "{message}");
     assert_eq!(install.hubs().len(), 1, "nothing was ended");
 
     // Override names no recorded process, force refused
@@ -1689,4 +1714,235 @@ fn the_runtime_folder_hub_wins_when_both_answer() {
     );
     assert_eq!(code(&output), Some(0), "{output:?}");
     assert_eq!(document(&output)["result"]["pid"], record["pid"]);
+}
+
+/// Fake hub found by its record that speaks another Hub API
+fn incompatible_hub() -> (Install, u32, String) {
+    let install = Install::new(Hub::Fake("answer"));
+    install.launch("opi-hub", &[("OPI_FAKE_HUB_API", "other")]);
+    let record = install.wait_for_record();
+    let pid = u32::try_from(record["pid"].as_u64().unwrap()).unwrap();
+    let endpoint = record["endpoint"].as_str().unwrap().to_owned();
+    (install, pid, endpoint)
+}
+
+/// The text for a recorded hub of another Hub API, word for word
+fn record_form(endpoint: &str, pid: u32) -> String {
+    format!(
+        "the opi-hub at {endpoint} (pid {pid}) uses Hub API 9.1.0 and this opi uses {}, so no \
+         command was sent. Check that opi and the opi-hub it starts (the one next to opi, else \
+         the first on PATH) are from the same release, update the older one if not, and try \
+         again. If this error stays, end the running hub with `opi hub stop --force`: its \
+         sessions end and a flash it runs is cut.",
+        opi_protocol::RPC_API_VERSION
+    )
+}
+
+#[test]
+fn a_recorded_hub_of_another_api_exits_3_with_its_pid_and_no_stale_record_advice() {
+    let (install, pid, endpoint) = incompatible_hub();
+    for command in [&["session", "list"][..], &["hub", "status"][..]] {
+        let mut args = vec!["--json"];
+        args.extend(command);
+        let output = install.opi(&args);
+        assert_eq!(code(&output), Some(3), "{command:?}: {output:?}");
+        let error = document(&output)["error"].clone();
+        assert_eq!(error["name"], "protocol_mismatch", "{error}");
+        assert_eq!(error["message"], record_form(&endpoint, pid), "{error}");
+        let human = install.opi(command);
+        assert_eq!(code(&human), Some(3), "{human:?}");
+        let text = String::from_utf8_lossy(&human.stderr);
+        assert!(text.contains(&record_form(&endpoint, pid)), "{text}");
+        for wrong in ["does not answer", "delete that file"] {
+            assert!(!text.contains(wrong), "{wrong}: {text}");
+        }
+    }
+    // Still running, its record kept
+    assert_eq!(install.hubs(), [pid]);
+    assert!(install.record().is_some());
+}
+
+#[test]
+fn hub_start_over_a_recorded_hub_of_another_api_starts_none_and_says_why() {
+    let (install, pid, endpoint) = incompatible_hub();
+    let output = install.opi(&["--json", "hub", "start"]);
+    assert_eq!(code(&output), Some(3), "{output:?}");
+    let error = document(&output)["error"].clone();
+    assert_eq!(error["name"], "protocol_mismatch", "{error}");
+    assert_eq!(error["message"], record_form(&endpoint, pid), "{error}");
+    assert_eq!(install.hubs(), [pid], "{}", install.logs());
+}
+
+#[test]
+fn force_without_a_yes_asks_about_a_hub_of_another_api_and_ends_nothing() {
+    let (install, pid, endpoint) = incompatible_hub();
+    let output = install.opi(&["--json", "hub", "stop", "--force"]);
+    assert_eq!(code(&output), Some(2), "{output:?}");
+    assert_eq!(error_name(&output), "confirmation_needed");
+    let text = format!("{output:?}");
+    let asked = format!("opi-hub pid {pid} speaks another Hub API at {endpoint}.");
+    assert!(text.contains(&asked), "{text}");
+    assert!(!text.contains("does not answer"), "{text}");
+    assert_eq!(install.hubs(), [pid]);
+    assert!(install.record().is_some());
+}
+
+#[test]
+fn force_with_a_yes_ends_a_hub_of_another_api_and_says_it_spoke_another_api() {
+    let (install, pid, endpoint) = incompatible_hub();
+    let output = install.opi(&["hub", "stop", "--force", "--yes"]);
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(&format!(
+            "ended opi-hub pid {pid} (it spoke another Hub API at {endpoint})"
+        )),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("did not answer"), "{stdout}");
+    assert!(install.hubs().is_empty());
+    assert!(install.record().is_none());
+}
+
+#[test]
+fn force_refuses_a_hub_of_another_api_whose_start_time_is_off_record_and_names_its_endpoint() {
+    // Answers with another Hub API, start time 1 h off its record
+    let install = Install::new(Hub::Fake("answer"));
+    install.launch(
+        "opi-hub",
+        &[
+            ("OPI_FAKE_HUB_API", "other"),
+            ("OPI_FAKE_HUB_SKEW_MS", "3600000"),
+        ],
+    );
+    let record = install.wait_for_record();
+    let endpoint = record["endpoint"].as_str().unwrap();
+    let pid = record["pid"].as_u64().unwrap();
+    let recorded = record["started_at_ms"].as_u64().unwrap();
+    let head = format!("pid {pid} started at ");
+    // Whole message after the OS start time, so a doubled phrase fails
+    let tail = format!(
+        " ms, but the record says {recorded} ms; nothing was ended. End the opi-hub of \
+         another Hub API that answers at {endpoint} by hand."
+    );
+    // Refused before the question
+    let output = install.opi(&["--json", "hub", "stop", "--force"]);
+    assert_eq!(code(&output), Some(3), "{output:?}");
+    let error = document(&output)["error"].clone();
+    assert_eq!(error["name"], "not_the_hub", "{error}");
+    let message = error["message"].as_str().unwrap();
+    let started = message
+        .strip_prefix(&head)
+        .and_then(|rest| rest.strip_suffix(&tail))
+        .unwrap_or_else(|| panic!("{message}"));
+    assert!(
+        !started.is_empty() && started.bytes().all(|b| b.is_ascii_digit()),
+        "{message}"
+    );
+    assert_eq!(install.hubs().len(), 1, "nothing was ended");
+    assert!(install.record().is_some());
+}
+
+/// Above every Linux pid, and no multiple of 4 as every Windows pid is
+const NO_PID: u32 = 0x7fff_fff3;
+
+#[test]
+fn force_leaves_the_files_of_a_hub_of_another_api_whose_pid_is_not_visible() {
+    let (install, pid, endpoint) = incompatible_hub();
+    let mut record = install.record().unwrap();
+    record["pid"] = Value::from(NO_PID);
+    std::fs::write(install.data.join(DISCOVERY_FILE), record.to_string()).unwrap();
+    let token = install.data.join(opi_protocol::OPERATOR_TOKEN_FILE);
+    std::fs::write(&token, "of the running hub").unwrap();
+
+    let output = install.opi(&["--json", "hub", "stop", "--force", "--yes"]);
+    assert_eq!(code(&output), Some(3), "{output:?}");
+    let error = document(&output)["error"].clone();
+    assert_eq!(error["name"], "not_the_hub", "{error}");
+    assert_eq!(
+        error["message"],
+        format!(
+            "pid {NO_PID} is not visible here; nothing was ended. End the opi-hub of another \
+             Hub API that answers at {endpoint} by hand."
+        ),
+        "{error}"
+    );
+    assert_eq!(install.record(), Some(record));
+    assert!(install.data.join(HUB_LOCK_FILE).exists());
+    assert!(token.exists());
+    // Still answers
+    assert_eq!(install.hubs(), [pid]);
+    let status = install.opi(&["--json", "hub", "status"]);
+    assert_eq!(error_name(&status), "protocol_mismatch");
+}
+
+/// What `opi doctor` prints for a hub of another Hub API, before the error line
+const DOCTOR_PROTOCOL_MISMATCH: &str = "OPI setup: no working opi-hub (protocol_mismatch)\n\
+     Fix: fix the error below, then retry.\nRetry: opi doctor\n";
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_hub_of_another_api_in_the_fallback_folder_is_named_and_no_hub_is_started() {
+    let mut install = Install::new(Hub::Fake("answer"));
+    let state = install.dir.path().join("state");
+    let runtime = install.dir.path().join("runtime");
+    for folder in [&state, &runtime] {
+        opi_crash::create_private_dir(folder).unwrap();
+    }
+    install.vars.retain(|(name, _)| name != "OPI_HUB_DATA_DIR");
+    install
+        .vars
+        .push(("XDG_STATE_HOME".to_owned(), state.clone().into()));
+    // The fake hub records in the folder a hub started without `XDG_RUNTIME_DIR` uses
+    let fallback = state.join("opi-hub").join("run");
+    install.launch(
+        "opi-hub",
+        &[
+            ("OPI_HUB_DATA_DIR", fallback.to_str().unwrap()),
+            ("OPI_FAKE_HUB_API", "other"),
+        ],
+    );
+    let deadline = Instant::now() + END_BOUND;
+    let record = loop {
+        if let Some(record) = record_in(&fallback) {
+            break record;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no record in the fallback folder"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let pid = u32::try_from(record["pid"].as_u64().unwrap()).unwrap();
+    let endpoint = record["endpoint"].as_str().unwrap().to_owned();
+    let shell = [("XDG_RUNTIME_DIR", runtime.to_str().unwrap())];
+    for command in [&["session", "list"][..], &["hub", "start"][..]] {
+        let mut args = vec!["--json"];
+        args.extend(command);
+        let output = install.opi_with(&args, &shell);
+        assert_eq!(code(&output), Some(3), "{command:?}: {output:?}");
+        let error = document(&output)["error"].clone();
+        assert_eq!(error["name"], "protocol_mismatch", "{error}");
+        assert_eq!(error["message"], record_form(&endpoint, pid), "{error}");
+    }
+    assert!(
+        record_in(&runtime.join("opi-hub")).is_none(),
+        "no second hub"
+    );
+    assert_eq!(install.hubs(), [pid]);
+}
+
+#[test]
+fn doctor_against_a_recorded_hub_of_another_api_says_to_fix_the_error_below() {
+    let (install, pid, endpoint) = incompatible_hub();
+    let output = install.opi(&["doctor"]);
+    assert_eq!(code(&output), Some(3), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains(DOCTOR_PROTOCOL_MISMATCH), "{stdout}");
+    for wrong in ["Hub log", "Hub output log", "runs and answers"] {
+        assert!(!stdout.contains(wrong), "{wrong}: {stdout}");
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains(&record_form(&endpoint, pid)), "{stderr}");
+    assert_eq!(install.hubs(), [pid]);
 }

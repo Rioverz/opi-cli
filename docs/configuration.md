@@ -55,6 +55,7 @@ with `hub_running` (exit 5).
 A command that needs the hub starts one when none answers. opi-cli runs `opi-hub` from the folder of the `opi`
 executable, else from `PATH`, with no flags. The hub runs detached, so it outlives the command and Ctrl-C does not
 reach it. Its output goes to `hub-output.log` in the hub's log directory. Two commands started together leave one hub.
+A start stops at a running opi-hub that uses another Hub API: it starts no second hub and says `protocol_mismatch`.
 
 `opi hub start --log-values` and `opi hub start --allow-unattended-takeover` start a hub with those options, but only
 when that command is the one that starts it.

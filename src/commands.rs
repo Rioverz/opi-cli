@@ -177,7 +177,7 @@ pub enum HubVerb {
         /// Do not ask; stop even when sessions are open
         #[arg(long)]
         yes: bool,
-        /// Also cut a started flash, or end an opi-hub that does not answer
+        /// Also cut a started flash, or end an opi-hub that does not answer or speaks another Hub API
         #[arg(long)]
         force: bool,
     },

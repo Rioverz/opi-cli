@@ -57,6 +57,12 @@ pub async fn run(
 /// A failed connect keeps its exit, name and message; the text adds the fix, the retry and the log
 fn no_hub(failure: Failure, environment: &Environment, flag: Option<&str>) -> Failure {
     let mut report = format!("OPI setup: no working opi-hub ({})\n", failure.name());
+    // Another Hub API: the error line after it gives the next step
+    if failure.name() == "protocol_mismatch" {
+        report.push_str("Fix: fix the error below, then retry.\n");
+        let _ = writeln!(report, "Retry: {RETRY}");
+        return failure.with_report(report);
+    }
     // A hub named by URL is never started here, its log is on its own machine; string write cannot fail
     if let Ok(Some(dial)) = life::dial(environment, flag) {
         let _ = writeln!(

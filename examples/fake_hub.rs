@@ -45,8 +45,8 @@ fn main() {
     }
 }
 
-// Alive opi-hub never answering handshake, skew mimics reused pid
-fn hang(data: &Path, pid: u32) {
+// Recorded start time, OPI_FAKE_HUB_SKEW_MS mimics a reused pid
+fn started_at() -> u64 {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -55,7 +55,12 @@ fn hang(data: &Path, pid: u32) {
         .ok()
         .and_then(|skew| skew.parse().ok())
         .unwrap_or(0);
-    let started_at = u64::try_from(i128::try_from(now).unwrap() + skew).unwrap();
+    u64::try_from(i128::try_from(now).unwrap() + skew).unwrap()
+}
+
+// Alive opi-hub never answering handshake
+fn hang(data: &Path, pid: u32) {
+    let started_at = started_at();
     // A real key, so a dial reaches the handshake that never ends
     let _access = TestAccess::new(Some(data)).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -80,10 +85,12 @@ enum Key {
 
 // opi-hub that answers over TLS WebSocket and never exits on its own
 // OPI_FAKE_HUB_BUDGETS=old negotiates without budgets
+// OPI_FAKE_HUB_API=other refuses negotiate as a hub of another Hub API
 // OPI_FAKE_HUB_SHUTDOWN=refuse refuses hub.stop (flash in progress)
 // OPI_FAKE_HUB_SHUTDOWN=not_holder refuses a force with no token
 // OPI_FAKE_HUB_TOKEN writes that operator token, checks it on force
 // OPI_FAKE_HUB_STOPS=1 removes the record after a stop it accepts
+// OPI_FAKE_HUB_SKEW_MS moves its recorded start time
 // Each hub.stop params line lands in fake-hub.shutdown
 fn answer(data: &Path, pid: u32, key: Key) {
     if let Ok(token) = std::env::var("OPI_FAKE_HUB_TOKEN") {
@@ -97,13 +104,7 @@ fn answer(data: &Path, pid: u32, key: Key) {
         )
         .unwrap();
     }
-    let started_at = u64::try_from(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis(),
-    )
-    .unwrap();
+    let started_at = started_at();
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -155,6 +156,10 @@ fn answer(data: &Path, pid: u32, key: Key) {
 fn reply_to(data: &Path, pid: u32, request: &Value) -> Value {
     let id = &request["id"];
     let result = match request["method"].as_str() {
+        Some("hub.negotiate") if std::env::var("OPI_FAKE_HUB_API").as_deref() == Ok("other") => {
+            // The values of tests/common other_version()
+            json!({"accepted": false, "api_version": "9.1.0", "min_client_api_version": "9.0.0"})
+        }
         Some("hub.negotiate") => {
             let accepted = HubNegotiateResult::for_client(RPC_API_VERSION);
             let accepted = if std::env::var("OPI_FAKE_HUB_BUDGETS").as_deref() == Ok("old") {

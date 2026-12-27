@@ -170,9 +170,10 @@ fn discovered_dial(record: &DiscoveryRecord, paths: &HubPaths) -> Dial {
     }
 }
 
-/// Listener that fails the key check: no hub to replace or end
+/// Listener that fails the key or API check: not a silent hub
 ///
-/// Only an access error that proved a key, not a no-TLS listener
+/// An access error that proved a key, not a no-TLS listener
+/// Or a hub of another Hub API, which must not be replaced
 pub(crate) fn fails_the_hub_check(error: &ClientError) -> bool {
     match error {
         ClientError::Access(access) => match access {
@@ -189,12 +190,12 @@ pub(crate) fn fails_the_hub_check(error: &ClientError) -> bool {
             | AccessError::PinStore { .. }
             | AccessError::CertUnusable { .. } => true,
         },
+        ClientError::Incompatible { .. } => true,
         ClientError::Hub { .. }
         | ClientError::Transport(_)
         | ClientError::Closed
         | ClientError::HubStopped(_)
-        | ClientError::Timeout
-        | ClientError::Incompatible { .. } => false,
+        | ClientError::Timeout => false,
     }
 }
 
@@ -312,16 +313,24 @@ async fn answering_record(
 ) -> Result<Option<Client>, Failure> {
     answering(&discovered_dial(record, paths), options)
         .await
-        .map_err(|error| {
-            let mut failure = Failure::connect(&record.endpoint, &error);
-            failure.message = format!(
-                "{}; the discovery record {} names this listener: if no opi-hub is running, delete \
-                 that file",
-                failure.message,
-                paths.discovery_path().display()
-            );
-            failure
-        })
+        .map_err(|error| record_failure(record, paths, &error))
+}
+
+/// Failure of a recorded listener, naming the record
+///
+/// A hub of another Hub API is running, so no "delete that file"
+fn record_failure(record: &DiscoveryRecord, paths: &HubPaths, error: &ClientError) -> Failure {
+    if let ClientError::Incompatible { api_version, .. } = error {
+        return Failure::incompatible(&record.endpoint, Some(record.pid), api_version);
+    }
+    let mut failure = Failure::connect(&record.endpoint, error);
+    failure.message = format!(
+        "{}; the discovery record {} names this listener: if no opi-hub is running, delete \
+         that file",
+        failure.message,
+        paths.discovery_path().display()
+    );
+    failure
 }
 
 /// Client if a hub answers, an error if the listener fails the check
@@ -614,7 +623,7 @@ pub fn same_hub(record: &DiscoveryRecord, process: &ProcessInfo) -> Result<(), S
     let apart = u128::from(record.started_at_ms.abs_diff(started_ms));
     if apart > START_TIME_SLACK.as_millis() {
         return Err(format!(
-            "pid {} started at {started_ms} ms, but the record says {} ms: another process has that pid",
+            "pid {} started at {started_ms} ms, but the record says {} ms",
             record.pid, record.started_at_ms
         ));
     }
@@ -659,7 +668,7 @@ pub enum Forced {
     Ended(Rendered),
 }
 
-/// Force stop a silent recorded hub after y/N
+/// Force stop a silent or incompatible recorded hub after y/N
 ///
 /// Then removes its stale lock and discovery files
 /// An answering hub is handed back unstopped
@@ -679,37 +688,67 @@ pub async fn force_stop(
         .chain(&fallback)
         .find_map(|paths| read_record(paths).map(|record| (paths.clone(), record)))
         .ok_or_else(|| Failure::no_record(&primary.discovery_path()))?;
-    // Failed check: not this hub, nothing asked or ended
-    if let Some(client) = answering_record(&record, &paths, options).await? {
-        let operator_token = operator_token(&paths);
-        let mut connected = found(client, record, paths, false);
-        connected.operator_token = operator_token;
-        return Ok(Forced::Answering(Box::new(connected)));
-    }
+    // Failed key check: not this hub, nothing asked or ended
+    // Another Hub API: ended after y/N like a silent hub
+    let incompatible = match answering(&discovered_dial(&record, &paths), options).await {
+        Ok(Some(client)) => {
+            let operator_token = operator_token(&paths);
+            let mut connected = found(client, record, paths, false);
+            connected.operator_token = operator_token;
+            return Ok(Forced::Answering(Box::new(connected)));
+        }
+        Ok(None) => false,
+        Err(ClientError::Incompatible { .. }) => true,
+        Err(error) => return Err(record_failure(&record, &paths, &error)),
+    };
+    let state = if incompatible {
+        "speaks another Hub API"
+    } else {
+        "does not answer"
+    };
     let mut system = System::new();
     let pid = Pid::from_u32(record.pid);
-    let killed = if recorded_hub(&record, process_info(&mut system, pid))? {
+    // Not its pid: a silent hub may have ended, an incompatible one runs
+    let refused = |failure: Failure| {
+        if incompatible {
+            failure.with_end_by_hand_step(&record.endpoint)
+        } else {
+            failure.with_delete_step(&paths.discovery_path())
+        }
+    };
+    let killed = if recorded_hub(&record, process_info(&mut system, pid)).map_err(refused)? {
         confirm
             .ask(
                 &format!(
-                    "opi-hub pid {} does not answer at {}. A flash it runs is cut; the next \
-                     opi-hub reports that probe and target flash-uncertain.",
+                    "opi-hub pid {} {state} at {}. Its sessions end, and a flash it runs \
+                     is cut; the next opi-hub reports that probe and target flash-uncertain.",
                     record.pid, record.endpoint
                 ),
                 "End it? [y/N] ",
             )
             .await?;
         // Read again: the hub may have ended or its pid been reused
-        recorded_hub(&record, process_info(&mut system, pid))?
+        recorded_hub(&record, process_info(&mut system, pid)).map_err(refused)?
             && kill(&mut system, pid, &record, &paths).await?
+    } else if incompatible {
+        // It just answered, so its files are in use
+        return Err(refused(Failure::not_the_hub(&format!(
+            "pid {} is not visible here",
+            record.pid
+        ))));
     } else {
         // Process gone or zombie, only files left
         false
     };
     let removed = remove_stale_files(&paths, &record);
     let human = if killed {
+        let state = if incompatible {
+            "spoke another Hub API"
+        } else {
+            "did not answer"
+        };
         format!(
-            "ended opi-hub pid {} (it did not answer at {})\n",
+            "ended opi-hub pid {} (it {state} at {})\n",
             record.pid, record.endpoint
         )
     } else {

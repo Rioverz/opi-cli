@@ -118,9 +118,8 @@ async fn a_hub_of_another_version_exits_3_and_names_both_versions() {
     assert_eq!(
         one_error_line(&output),
         format!(
-            "opi: error: opi-hub speaks 9.1.0 (oldest client 9.0.0) and this opi-cli speaks \
-             {RPC_API_VERSION}: this hub accepts an opi-cli whose API version is caret-compatible \
-             with 9.1.0\n"
+            "opi: error: the opi-hub at {url} uses Hub API 9.1.0 and this opi uses \
+             {RPC_API_VERSION}, so no command was sent. Connect to an opi-hub of this release.\n"
         )
     );
     let output = opi_at(&url, &["--json", "session", "list"]).await;
@@ -536,4 +535,30 @@ async fn an_unknown_action_word_reads_stop_and_the_word_stays_in_the_data() {
     assert_eq!(code(&output), Some(5), "{}", stderr(&output));
     let error = assert_row(&output, -32012, "busy", "stop", false);
     assert_eq!(error["data"]["action"], "wait_for_the_moon", "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn doctor_against_a_named_hub_of_another_version_says_to_fix_the_error_below() {
+    let url = fake_hub(other_version(), Vec::new()).await;
+    let output = opi_at(&url, &["doctor"]).await;
+    assert_eq!(code(&output), Some(3), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(
+            "OPI setup: no working opi-hub (protocol_mismatch)\n\
+             Fix: fix the error below, then retry.\nRetry: opi doctor\n"
+        ),
+        "{stdout}"
+    );
+    for wrong in ["Hub log", "runs and answers"] {
+        assert!(!stdout.contains(wrong), "{wrong}: {stdout}");
+    }
+    let text = stderr(&output);
+    assert!(
+        text.contains(&format!(
+            "the opi-hub at {url} uses Hub API 9.1.0 and this opi uses {RPC_API_VERSION}, so no \
+             command was sent. Connect to an opi-hub of this release."
+        )),
+        "{text}"
+    );
 }

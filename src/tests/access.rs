@@ -200,8 +200,10 @@ fn only_an_access_error_fails_the_hub_check() {
         data: None,
         raw_data: None,
     };
+    // Another Hub API fails the check: the hub runs, nothing may connect to it
     for error in super::client_side_errors().into_iter().chain([hub]) {
-        assert!(!life::fails_the_hub_check(&error), "{error:?}");
+        let incompatible = matches!(error, ClientError::Incompatible { .. });
+        assert_eq!(life::fails_the_hub_check(&error), incompatible, "{error:?}");
     }
     for refusal in access_refusals() {
         let error = ClientError::Access(refusal);

@@ -93,7 +93,7 @@ Usage: opi hub stop [OPTIONS]
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
       --yes               Do not ask; stop even when sessions are open
-      --force             Also cut a started flash, or end an opi-hub that does not answer
+      --force             Also cut a started flash, or end an opi-hub that does not answer or speaks another Hub API
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
