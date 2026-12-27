@@ -102,11 +102,13 @@ The same holds for `opi session attach`, `opi probe vtref`, `opi target resolve`
 | `USERNAME`, `USER` | The user name for the `--client-id` default. `USERNAME` is read first. |
 | `XDG_STATE_HOME` | On Linux, the account state folder, which holds the hub keys `opi hub trust` saved. |
 | `LOCALAPPDATA` | On Windows, the same folder. |
-| `PATH` | Where a start looks for `opi-hub`. |
+| `PATH` | Where a start looks for `opi-hub`, and `opi update` for `wget`, and outside Windows for `curl` and `sh`. |
+| `SystemRoot` | On Windows, the folder in which `opi update` finds `curl.exe` and Windows PowerShell. |
 | `opi-cli.json` | The serial of the probe last picked, in the hub state folder. |
 
-`HOME` and `XDG_RUNTIME_DIR` are read by the hub's folder rule, not by names opi-cli defines. The tests record each
-name and what proves it in `tests/golden/environment.json`.
+`HOME` and `XDG_RUNTIME_DIR` are read by the hub's folder rule, not by names opi-cli defines. `opi update` puts the
+install script in the system's temporary folder: `TMPDIR`, on Windows `TMP` or `TEMP`. `tests/golden/environment.json`
+lists each name with its test or a reason.
 
 ## See also
 

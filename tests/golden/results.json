@@ -1127,6 +1127,21 @@
       "schema": "string"
     }
   },
+  "opi update": {
+    "cases": [
+      "a newer release, --check"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "installed": "string",
+        "latest": "string",
+        "release_url": "string",
+        "update_available": "boolean"
+      },
+      "schema": "string"
+    }
+  },
   "opi wp clear": {
     "cases": [
       "scripted worker, pinned-comparators scenario"

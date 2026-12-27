@@ -117,6 +117,13 @@ A failure the client finds itself has `"code": null` and one of these names:
     cannot read, an ELF file that is not one, or an ELF with no symbol table (exit 2).
   - `no_symbol`: the ELF has no symbol of the name asked for, no symbol holds the address asked for, or
     `opi rtt --elf` finds no `_SEGGER_RTT` in a section (exit 2).
+  - `release_unreachable`: `opi update` could not read the newest release or one of its files: no network, no `curl`
+    or `wget`, or an answer that names no release (exit 3).
+  - `release_mismatch`: the release's install script has no line in `sha256.sum`, or does not match its SHA-256, so it
+    was not run (exit 3).
+  - `update_refused`: this `opi` is not in the folder the install script installs to; nothing was changed (exit 5).
+  - `update_failed`: the install script could not be started, or it ended with an error, for example because a running
+    opi-hub did not stop; its output says why (exit 5).
   - `internal`: a fault in opi-cli itself (exit 1).
   - `protocol_mismatch`: a running hub uses a Hub API that this build does not (exit 3), so no command was sent. The
     message names both API versions and the next step: for a hub found by its discovery record, check

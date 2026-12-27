@@ -242,7 +242,7 @@ fn data_dir(vars: &BTreeMap<String, OsString>) -> Option<PathBuf> {
 }
 
 /// Environment variable, any case on Windows
-fn var<'a>(vars: &'a BTreeMap<String, OsString>, name: &str) -> Option<&'a OsString> {
+pub(crate) fn var<'a>(vars: &'a BTreeMap<String, OsString>, name: &str) -> Option<&'a OsString> {
     vars.get(name).or_else(|| {
         cfg!(windows)
             .then(|| vars.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)))

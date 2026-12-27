@@ -65,7 +65,7 @@ pub const TABLE: [(Exit, &str, &str); 13] = [
     (
         Exit::Hub,
         "hub",
-        "no opi-hub, the connection closed, the hub stopped during a call, or the hub speaks another version",
+        "no opi-hub, the connection closed, the hub stopped during a call, the hub speaks another version, or an OPI release could not be reached or did not match its checksum",
     ),
     (
         Exit::Probe,
@@ -75,7 +75,7 @@ pub const TABLE: [(Exit, &str, &str); 13] = [
     (
         Exit::State,
         "state",
-        "the target or session is not in a state that allows the command, or a running opi-hub refuses it",
+        "the target or session is not in a state that allows the command, a running opi-hub refuses it, or an update was refused or failed",
     ),
     (
         Exit::Control,

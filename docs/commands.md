@@ -44,6 +44,7 @@ Generated from `src/commands.rs`; do not edit by hand.
 - `opi log show`
 - `opi sym find`
 - `opi diagnostics create`
+- `opi update`
 - `opi commands`
 - `opi completions`
 

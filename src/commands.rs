@@ -138,6 +138,15 @@ pub enum Command {
         #[command(subcommand)]
         verb: DiagnosticsVerb,
     },
+    /// Look for a newer OPI release on GitHub and install it after a yes
+    Update {
+        /// Only report whether a newer release exists, install nothing
+        #[arg(long, conflicts_with = "yes")]
+        check: bool,
+        /// Install a newer release without asking
+        #[arg(long)]
+        yes: bool,
+    },
     /// List every command with its one-line help; never contacts an opi-hub
     Commands,
     /// Print the completion script for a shell; never contacts an opi-hub

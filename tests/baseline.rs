@@ -19,6 +19,7 @@ use common::hub::{
     scripted_hub, session_answers, stopping_rtt_hub, stub_status, unanswered, unknown_session,
     unowned_session, url_of,
 };
+use common::release::{INSTALLS, NEWER, Site, ends};
 use common::stall::unix_ms;
 use common::{
     CLOSED, CLOSED_URL, CONTROL_BLOCK, Running, command, data_with_session_file,
@@ -573,6 +574,9 @@ fn with_no_hub(results: &mut Results, dir: &Path) {
     }
     let output = diagnostics_create(data.path(), &report, &["--json", "--yes"]);
     results.record("opi diagnostics create", "one saved session file", &output);
+    let site = Site::new(NEWER, INSTALLS);
+    let output = site.opi(&["--json", "update", "--check"]);
+    results.record("opi update", "a newer release, --check", &output);
 }
 
 /// Every own failure name: a run making it, else why none here does
@@ -586,6 +590,7 @@ async fn every_own_failure_gives_the_name_exit_and_category_of_the_golden() {
     on_scripted_hubs(&mut failures, image).await;
     on_fake_hubs(&mut failures, image).await;
     with_files_and_flags(&mut failures, dir.path());
+    updating(&mut failures);
     unreached(&mut failures);
     golden(ERRORS, &failures.text());
 }
@@ -1001,6 +1006,36 @@ fn with_files_and_flags(failures: &mut Failures, dir: &Path) {
         ),
     ] {
         failures.record(name, case, &offline(&["--json", "rtt", "--elf", &elf]));
+    }
+}
+
+/// Own failures of opi update, one release site each
+fn updating(failures: &mut Failures) {
+    let mismatch = Site::new(NEWER, INSTALLS);
+    mismatch.put_sums(NEWER, "");
+    for (name, case, site) in [
+        (
+            "release_unreachable",
+            "the newest install.sh names no release",
+            Site::new("none", INSTALLS),
+        ),
+        (
+            "release_mismatch",
+            "the script has no line in sha256.sum",
+            mismatch,
+        ),
+        (
+            "update_refused",
+            "the script ends 10 with a line",
+            Site::new(NEWER, &ends(&["refused"], 10)),
+        ),
+        (
+            "update_failed",
+            "the script ends 1",
+            Site::new(NEWER, &ends(&[], 1)),
+        ),
+    ] {
+        failures.record(name, case, &site.opi(&["--json", "update", "--yes"]));
     }
 }
 

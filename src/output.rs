@@ -128,6 +128,8 @@ own_names! {
     OutputExists => "output_exists",
     ProbeNeeded => "probe_needed",
     ProtocolMismatch => "protocol_mismatch",
+    ReleaseMismatch => "release_mismatch",
+    ReleaseUnreachable => "release_unreachable",
     SessionControlled => "session_controlled",
     SessionClosed => "session_closed",
     SessionNeeded => "session_needed",
@@ -139,6 +141,8 @@ own_names! {
     UnknownSession => "unknown_session",
     UnreadableFile => "unreadable_file",
     UnwritableFile => "unwritable_file",
+    UpdateFailed => "update_failed",
+    UpdateRefused => "update_refused",
     Usage => "usage",
     VerifyFailed => exit_codes::VERIFY_FAILED,
 }

@@ -7,6 +7,7 @@ pub mod golden;
 pub mod hub;
 pub mod install;
 pub mod publish;
+pub mod release;
 pub mod report;
 pub mod stall;
 

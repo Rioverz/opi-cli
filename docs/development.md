@@ -9,6 +9,7 @@ you change `opi-cli`.
 - [Build and check](#build-and-check)
 - [What the tests run](#what-the-tests-run)
 - [Golden files and the contract baseline](#golden-files-and-the-contract-baseline)
+- [Try `opi update` without the public site](#try-opi-update-without-the-public-site)
 - [Release build](#release-build)
 - [Licences](#licences)
 
@@ -22,6 +23,7 @@ you change `opi-cli`.
 | `src/life.rs` | Finding, starting and force-ending opi-hub. |
 | `src/confirm.rs` | The y/N question. |
 | `src/hub.rs`, `src/probe.rs`, `src/session.rs` | One file per noun. |
+| `src/update.rs` | `opi update`: the newest release, the check of its install script and the run of it. |
 | `src/main.rs` | The only place that reads the environment. |
 | `src/diagnostics.rs` | The offline report file of `opi diagnostics create`. `src/diagnostics/sessions.rs` reads its session files. |
 
@@ -87,7 +89,7 @@ The contract baseline is `tests/baseline.rs`:
 - `tests/golden/errors.json` records each own failure's name, exit, `reason`, `action` and `target_state_uncertain`,
   from a run that makes it, or why no run here does and the test that pins it.
 - `tests/golden/environment.json`, kept by hand, lists the environment and file names opi-cli reads, each with the test
-  that proves its meaning.
+  that proves its meaning or a reason why there is none.
 
 A test fails when:
 
@@ -100,6 +102,18 @@ A change to these three files is a contract change and is reviewed as one.
 
 After a deliberate change, `OPI_BLESS=1 cargo test --no-fail-fast` rewrites them (not `tests/golden/environment.json`).
 Run it twice when a name is added. The diff shows in review.
+
+## Try `opi update` without the public site
+
+`OPI_UPDATE_URL` replaces `https://github.com/Rioverz/opi/releases` as the place `opi update` reads. It is for tests and
+development only, not a promise to users. A server there answers:
+
+- `/latest/download/install.sh` with the install script of the newest release
+- `/download/v<version>/` with the files of that release: `sha256.sum`, the install scripts, the installers and the
+  archives
+
+The script installs into `~/.opi/bin` and refuses an `opi` from another folder, so use a temporary `HOME` with a copy of
+`opi` in its `.opi/bin`.
 
 ## Release build
 
