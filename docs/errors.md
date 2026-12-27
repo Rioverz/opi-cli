@@ -118,9 +118,12 @@ A failure the client finds itself has `"code": null` and one of these names:
   - `no_symbol`: the ELF has no symbol of the name asked for, no symbol holds the address asked for, or
     `opi rtt --elf` finds no `_SEGGER_RTT` in a section (exit 2).
   - `internal`: a fault in opi-cli itself (exit 1).
-  - `protocol_mismatch`: the hub's API version is not one this build supports (exit 3). The message names the hub's
-    API version; the hub accepts an opi-cli whose API version matches it by the caret rule (from 1.0 the majors
-    match, below 1.0 the major and the minor).
+  - `protocol_mismatch`: a running hub uses a Hub API that this build does not (exit 3), so no command was sent. The
+    message names both API versions and the next step: for a hub found by its discovery record, check
+    that opi and the opi-hub it starts (the one next to opi, else the first on PATH) are from the same release,
+    update the older one if not, and try again; if this error stays, end the running hub with `opi hub stop --force`.
+    For a hub named by URL, connect to an opi-hub of this release. The versions match by the caret rule
+    (from 1.0 the majors match, below 1.0 the major and the minor).
 
 ## See also
 

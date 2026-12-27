@@ -695,7 +695,7 @@ fn force_ends_only_an_opi_hub_that_started_when_its_record_says() {
     let slack = START_TIME_SLACK.as_secs();
     for start in [started_at / 1000 - slack - 2, LATE_START_S] {
         let refused = same_hub(&record, &process("opi-hub.exe", start)).unwrap_err();
-        assert!(refused.contains("another process"), "{refused}");
+        assert!(refused.contains(" ms, but the record says "), "{refused}");
     }
     let failure = Failure::not_the_hub("pid 42 is opi.exe, not opi-hub");
     assert_eq!((failure.exit, failure.name()), (Exit::Hub, "not_the_hub"));

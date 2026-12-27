@@ -29,7 +29,8 @@ With `--json` the result has `endpoint` (the hub's address) and `sessions_closed
 
 ## Force a stop
 
-`opi hub stop --force` has two cases, depending on whether the hub answers.
+`opi hub stop --force` has two cases, depending on whether the hub answers. A hub that speaks another Hub API is
+ended like one that does not answer, after the same question.
 
 ### A hub that answers
 
@@ -55,13 +56,16 @@ With `--json`, the result has:
 opi-cli checks that the recorded process is that opi-hub: its image name, and a start time that matches the record. Then
 it:
 
-1. asks y/N. `--yes` skips the question, and with no terminal the exit is 2. A flash the hub runs is cut, and the next
-   hub reports that probe and target as flash-uncertain.
+1. asks y/N. `--yes` skips the question, and with no terminal the exit is 2. The hub's sessions end. A flash it runs is
+   cut, and the next hub reports that probe and target as flash-uncertain.
 2. checks the process again after the answer
 3. ends the process
 4. removes its stale lock, discovery and operator token files
 
 It refuses a process that is not the recorded hub, before or after the question (`not_the_hub`, exit 3).
+For a hub that does not answer, the refusal adds: if the opi-hub of that record no longer runs, delete the discovery
+file. For a hub that speaks another Hub API, the refusal says to end that hub by hand.
+It also refuses when that hub answered but its pid is not visible, for example in a container.
 
 With `--json`, the result has `endpoint`, `pid` (the recorded process), `killed` (false if the process had already
 ended, also while the question was up) and `removed` (the stale file paths removed).
