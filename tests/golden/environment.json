@@ -24,6 +24,10 @@
       "meaning": "the serial of the probe last picked, in the Hub state folder; delete it to forget",
       "test": "a_probe_named_once_is_remembered_across_a_hub_restart_and_named_not_guessed_by_scripts"
     },
+    "OPI_UPDATE_URL": {
+      "meaning": "the release pages opi update reads, for tests and development",
+      "test": "a_check_tells_of_a_newer_release_and_installs_nothing"
+    },
     "OPI_HUB_KEY_FILE": {
       "meaning": "a copy of a Hub's access.key; with --hub or OPI_HUB_URL, the key that Hub must prove",
       "test": "the_dial_picks_key_file_then_override_then_discovery"
@@ -38,8 +42,12 @@
     }
   },
   "out": {
-    "PATH": "the platform's program search, where a start looks for opi-hub",
+    "PATH": "the platform's program search, where a start looks for opi-hub, and opi update for wget, and outside Windows for curl and sh",
     "HOME": "read by the Hub's folder rule, not a name opi-cli defines",
-    "XDG_RUNTIME_DIR": "read by the Hub's folder rule, not a name opi-cli defines"
+    "XDG_RUNTIME_DIR": "read by the Hub's folder rule, not a name opi-cli defines",
+    "TMPDIR": "on Unix, the platform's temporary folder, where opi update keeps the install script while it runs",
+    "TMP": "on Windows, as TMPDIR",
+    "TEMP": "on Windows, as TMPDIR when TMP is not set",
+    "SystemRoot": "the Windows folder, where opi update finds curl.exe and powershell.exe"
   }
 }

@@ -30,6 +30,7 @@ mod session;
 mod stack;
 mod sym;
 mod target;
+mod update;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -209,6 +210,8 @@ async fn execute(cli: &Cli, environment: &Environment, out: &Out) -> Result<Rend
         }
         // List commands without opi-hub
         Command::Commands => return Ok(list_commands()),
+        // The install script stops a hub, opi itself contacts none
+        Command::Update { check, yes } => return update::run(*check, *yes, environment, out).await,
         // Generate completions without opi-hub
         Command::Completions { shell } => return Ok(completions(*shell)),
     };
@@ -363,16 +366,8 @@ async fn dispatch(
         }
         Command::Control { verb } => control::run(client, verb, environment.interactive).await,
         Command::Rtt(args) => {
-            rtt::run(
-                connected,
-                options,
-                args,
-                control_block,
-                cli.global.json,
-                out,
-                end,
-            )
-            .await
+            let json = cli.global.json;
+            rtt::run(connected, options, args, control_block, json, out, end).await
         }
         Command::Semihosting(args) => {
             let read_cap = options.liveness.read_timeout;
@@ -388,6 +383,7 @@ async fn dispatch(
         | Command::Sym { .. }
         | Command::Diagnostics { .. }
         | Command::Commands
+        | Command::Update { .. }
         | Command::Completions { .. } => unreachable!(),
     }
 }

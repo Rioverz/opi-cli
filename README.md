@@ -44,6 +44,28 @@ Check the install:
 opi --version
 ```
 
+Update to the newest release:
+
+```console
+opi update
+```
+
+It shows the new version and a link to its release notes and asks before it installs. `--check` only tells, `--yes`
+does not ask. The release's own install script does the work: it checks every download before it changes anything, and
+first stops a running opi-hub, closing its open sessions, and then ends every running opi-mcp of this install. A flash
+not yet writing is cancelled; one that is writing, or does not answer in time, stops the update, with nothing installed.
+The update stops the hub that `opi` finds for this account, whichever folder it was started from. A hub it does not
+find, for example one with another data folder, is not asked, and with `OPI_INSTALL_SKIP_HUB_STOP=1` none is. An opi-mcp
+can then be ended while its flash runs; a flash that is writing still finishes.
+An agent that used opi-mcp starts it again.
+An `opi` outside the folder the install script uses is refused and left as it is.
+
+opi looks for updates only when you run this command. It then sends plain requests to GitHub: one for the newest
+`install.sh`, and before an install one for that release's `sha256.sum`, on Windows also one for its `install.ps1`. They
+hold nothing about you or your version; GitHub sees your address. The requests use `curl` or `wget` with the proxy set
+in the environment, not one set in `.curlrc` or `.wgetrc`. On Linux the install script's downloads use
+your curl or wget settings.
+
 A probe needs a udev rule before a normal user can open it. opi-hub ships `60-opi.rules` (in `packaging/linux`). It
 covers ST-LINK probes and the Raspberry Pi Debug Probe only; other probes need a rule of your own. When a probe cannot
 be opened, `opi doctor` prints the rule and the commands that install it.

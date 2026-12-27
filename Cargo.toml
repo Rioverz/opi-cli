@@ -28,8 +28,12 @@ opi-identity = { git = "https://github.com/Rioverz/opi-hub", rev = "e6229fb3d9c1
 opi-symbols = { git = "https://github.com/Rioverz/opi-hub", rev = "e6229fb3d9c1a0c6aa21cc1434188469be4a2c90" }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.157"
+# SHA-256 of the install script opi update runs
+sha2 = "0.10.9"
 # Forced hub stop reads and ends processes, diagnostics reads OS info
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
+# Private folder for the install script opi update runs
+tempfile = "3.22.0"
 tokio = { version = "1.47.1", features = ["macros", "net", "rt", "signal", "sync", "time"] }
 
 [target.'cfg(windows)'.dependencies]
@@ -58,7 +62,6 @@ opi-symbols = { git = "https://github.com/Rioverz/opi-hub", rev = "e6229fb3d9c1a
 # Crash-record test helpers, pinned to one opi-hub commit
 opi-crash = { git = "https://github.com/Rioverz/opi-hub", rev = "e6229fb3d9c1a0c6aa21cc1434188469be4a2c90", features = ["test-support"] }
 futures-util = "0.3.31"
-tempfile = "3.22.0"
 tokio = { version = "1.47.1", features = ["macros", "net", "rt-multi-thread", "time"] }
 tokio-tungstenite = "0.28.0"
 

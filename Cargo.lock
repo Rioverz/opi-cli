@@ -1226,6 +1226,7 @@ dependencies = [
  "opi-symbols",
  "serde",
  "serde_json",
+ "sha2",
  "sysinfo",
  "tempfile",
  "tokio",

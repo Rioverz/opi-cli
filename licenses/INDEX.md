@@ -66,6 +66,8 @@ Text: `licenses/MIT/`
   Copyright (c) 2017 Artyom Pavlov
 - `errno` 0.3.14, crates.io; `MIT OR Apache-2.0`, MIT taken
   Copyright (c) 2014 Chris Wong
+- `fastrand` 2.5.0, crates.io; `Apache-2.0 OR MIT`, MIT taken
+  https://github.com/smol-rs/fastrand; no copyright line in the crate's licence files
 - `findshlibs` 0.10.2, crates.io; `MIT OR Apache-2.0`, MIT taken
   Copyright (c) 2015 The Rust Project Developers
 - `futures-core` 0.3.34, crates.io; `MIT OR Apache-2.0`, MIT taken
@@ -88,6 +90,9 @@ Text: `licenses/MIT/`
 - `getrandom` 0.3.4, crates.io; `MIT OR Apache-2.0`, MIT taken
   Copyright (c) 2018-2025 The rust-random Project Developers
   Copyright (c) 2014 The Rust Project Developers
+- `getrandom` 0.4.3, crates.io; `MIT OR Apache-2.0`, MIT taken
+  Copyright (c) 2018-2026 The rust-random Project Developers
+  Copyright (c) 2014 The Rust Project Developers
 - `gimli` 0.34.0, crates.io; `MIT OR Apache-2.0`, MIT taken
   Copyright (c) 2015 The Rust Project Developers
 - `http` 1.5.0, crates.io; `MIT OR Apache-2.0`, MIT taken
@@ -101,6 +106,8 @@ Text: `licenses/MIT/`
   https://github.com/dtolnay/itoa; no copyright line in the crate's licence files
 - `libc` 0.2.191, crates.io; `MIT OR Apache-2.0`, MIT taken
   Copyright (c) The Rust Project Developers
+- `linux-raw-sys` 0.12.1, crates.io; `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`, MIT taken
+  https://github.com/sunfishcode/linux-raw-sys; no copyright line in the crate's licence files
 - `log` 0.4.34, crates.io; `MIT OR Apache-2.0`, MIT taken
   Copyright (c) 2014 The Rust Project Developers
 - `memchr` 2.8.3, crates.io; `Unlicense OR MIT`, MIT taken
@@ -150,6 +157,8 @@ Text: `licenses/MIT/`
   Copyright (c) 2019-2026 est31 <MTest31@outlook.com> and contributors
 - `rustc-demangle` 0.1.28, crates.io; `MIT OR Apache-2.0`, MIT taken
   Copyright (c) 2014 Alex Crichton
+- `rustix` 1.1.5, crates.io; `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`, MIT taken
+  https://github.com/bytecodealliance/rustix; no copyright line in the crate's licence files
 - `rustls` 0.23.47, crates.io; `Apache-2.0 OR ISC OR MIT`, MIT taken
   Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>
   Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
@@ -184,6 +193,8 @@ Text: `licenses/MIT/`
   Copyright (c) 2018 Akash Kurdekar
 - `sysinfo` 0.39.6, crates.io
   Copyright (c) 2015 Guillaume Gomez
+- `tempfile` 3.27.0, crates.io; `MIT OR Apache-2.0`, MIT taken
+  Copyright (c) 2015 Steven Allen
 - `thiserror` 2.0.21, crates.io; `MIT OR Apache-2.0`, MIT taken
   https://github.com/dtolnay/thiserror; no copyright line in the crate's licence files
 - `time` 0.3.55, crates.io; `MIT OR Apache-2.0`, MIT taken

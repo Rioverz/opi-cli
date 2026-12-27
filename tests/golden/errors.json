@@ -282,6 +282,28 @@
     "reason": null,
     "target_state_uncertain": null
   },
+  "release_mismatch": {
+    "action": null,
+    "case": "the script has no line in sha256.sum",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "release_unreachable": {
+    "action": null,
+    "case": "the newest install.sh names no release",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 3,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
   "session_closed": {
     "action": null,
     "case": "semihosting, the session closes before the firmware exits",
@@ -385,6 +407,28 @@
     "data": "null",
     "detail": "null",
     "exit": 2,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "update_failed": {
+    "action": null,
+    "case": "the script ends 1",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 5,
+    "message": "string",
+    "reason": null,
+    "target_state_uncertain": null
+  },
+  "update_refused": {
+    "action": null,
+    "case": "the script ends 10 with a line",
+    "code": null,
+    "data": "null",
+    "detail": "null",
+    "exit": 5,
     "message": "string",
     "reason": null,
     "target_state_uncertain": null

@@ -23,6 +23,7 @@ Commands:
   log          The session files opi-hub saves; never contacts a hub
   sym          Symbols in an ELF file; never contacts an opi-hub
   diagnostics  A report file to attach to a bug report; never contacts an opi-hub
+  update       Look for a newer OPI release on GitHub and install it after a yes
   commands     List every command with its one-line help; never contacts an opi-hub
   completions  Print the completion script for a shell; never contacts an opi-hub
 
@@ -995,6 +996,19 @@ Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
       --output <FILE>     The report file to write; must not exist
       --yes               Do not ask; save the report as shown
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi update --help
+Look for a newer OPI release on GitHub and install it after a yes
+
+Usage: opi update [OPTIONS]
+
+Options:
+      --check             Only report whether a newer release exists, install nothing
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --yes               Install a newer release without asking
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
