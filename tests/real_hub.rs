@@ -58,7 +58,17 @@ async fn hub_status_and_probe_list_succeed_against_a_real_hub() {
 
     let output = run(args(&["--json", "--hub", &url, "probe", "list"]), vec![]).await;
     assert_eq!(output.status.code(), Some(0), "{output:?}");
-    pin("probe-list-ok", normalized(document(&output)));
+    let mut listed = document(&output);
+    // Rights are checked on Linux only
+    let access = &mut listed["result"]["probes"][0]["access"];
+    let free = if cfg!(target_os = "linux") {
+        "allowed"
+    } else {
+        "not_checked"
+    };
+    assert_eq!(access, free);
+    *access = json!("<by host>");
+    pin("probe-list-ok", normalized(listed));
 
     // Env URL names opi-hub when flag absent
     let output = run(

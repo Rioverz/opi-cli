@@ -538,6 +538,53 @@ async fn an_unknown_action_word_reads_stop_and_the_word_stays_in_the_data() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_busy_or_releasing_probe_gives_one_advice_and_keeps_its_exit() {
+    // The messages opi-hub sends; the busy one already says what to do
+    let busy = "probe is busy: p: it is open in another program, or this user has no access to it; \
+                close that program or check the device's access rights, then retry";
+    let releasing = "the last session's worker on this probe is still stopping";
+    let later = "; the last session's worker is still stopping: try again in a few seconds";
+    // Both codes a hub sends each reason with
+    let cases = [
+        (-32010, "busy_device", "fix_setup", 4, busy, ""),
+        (-32015, "busy_device", "fix_setup", 4, busy, ""),
+        (
+            -32012,
+            "probe_releasing",
+            "retry_later",
+            11,
+            releasing,
+            later,
+        ),
+        (
+            -32015,
+            "probe_releasing",
+            "retry_later",
+            11,
+            releasing,
+            later,
+        ),
+    ];
+    for (number, reason, action, exit, message, step) in cases {
+        let refused = json!({"error": {"code": number, "message": message,
+            "data": {"code": reason, "action": action,
+                "target_state_uncertain": false, "origin": "hub"}}});
+        let url = fake_hub(accepted(), vec![("debug.read_memory", refused)]).await;
+        let read = ["mem", "read", "0x20000000", "4"];
+        let output = opi_at(&url, &read).await;
+        assert_eq!(code(&output), Some(exit), "{number} {reason}: {output:?}");
+        let said = format!("{message}{step}");
+        let line = one_error_line(&output);
+        assert!(line.ends_with(&format!("{said}\n")), "{output:?}");
+        let output = opi_at(&url, &[&["--json"], &read[..]].concat()).await;
+        assert_eq!(code(&output), Some(exit), "{number} {reason}: {output:?}");
+        let error = document(&output);
+        let message = error["error"]["message"].as_str().unwrap();
+        assert!(message.ends_with(&said), "{error}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn doctor_against_a_named_hub_of_another_version_says_to_fix_the_error_below() {
     let url = fake_hub(other_version(), Vec::new()).await;
     let output = opi_at(&url, &["doctor"]).await;

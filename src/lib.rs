@@ -38,7 +38,7 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use opi_client::{Client, Options};
-use opi_protocol::RttControlBlock;
+use opi_protocol::{Method, RttControlBlock};
 use serde_json::json;
 
 use crate::commands::{
@@ -51,7 +51,7 @@ use crate::exit_codes::Exit;
 use crate::lease::note;
 use crate::life::{Connected, Forced, Start, StartFlags};
 use crate::out::{Batch, Out};
-use crate::output::{Failure, Rendered, WARNING_PREFIX};
+use crate::output::{Failure, OwnName, Rendered, WARNING_PREFIX};
 use crate::remember::Picking;
 use crate::session::Ended;
 
@@ -61,7 +61,7 @@ enum LongRun {
     Watch,
     Rtt,
     Semihosting,
-    Flash,
+    Flash(Method),
 }
 
 /// Fallback client name
@@ -69,6 +69,12 @@ pub const FALLBACK_CLIENT_ID: &str = "opi-cli";
 
 /// Variable naming the session of a command given none
 pub const SESSION_VARIABLE: &str = "OPI_SESSION";
+
+/// Refusal of --raw with --json, no hub contact
+const RAW_WITH_JSON: &str = "--raw writes bytes, so it cannot be used with --json";
+
+/// Refusal of --raw with several channels, no hub contact
+const RAW_WITH_SEVERAL: &str = "--raw reads one channel, so give one --channel";
 
 /// Refusal of a blank hub flag
 const BLANK_HUB: &str =
@@ -123,8 +129,13 @@ pub async fn run(mut cli: Cli, environment: &Environment, out: &Out) -> Exit {
             .map_err(Failure::naming_session_variable),
         Err(failure) => Err(failure),
     };
+    let told =
+        matches!(&outcome, Err(failure) if failure.name() == OwnName::UnwritableFile.as_str());
     let (document, exit) = out::final_document(cli.global.json, outcome);
     out.send(document).await;
+    if matches!(cli.command, Command::Rtt(_) | Command::Semihosting(_)) {
+        return out.settle(exit, told).await;
+    }
     exit
 }
 
@@ -163,11 +174,32 @@ fn rtt_control_block(command: &Command) -> Result<Option<RttControlBlock>, Failu
     }
 }
 
-async fn execute(cli: &Cli, environment: &Environment, out: &Out) -> Result<Rendered, Failure> {
-    let flag = cli.global.hub.as_deref();
-    if flag.is_some_and(|url| url.trim().is_empty()) {
+/// Refuse flags that cannot be used, no hub contact
+fn refuse_flags(cli: &Cli) -> Result<(), Failure> {
+    if cli
+        .global
+        .hub
+        .as_deref()
+        .is_some_and(|url| url.trim().is_empty())
+    {
         return Err(Failure::usage(BLANK_HUB));
     }
+    if let Command::Rtt(args) = &cli.command
+        && args.raw
+    {
+        if cli.global.json {
+            return Err(Failure::usage(RAW_WITH_JSON));
+        }
+        if rtt::channels(args).len() > 1 {
+            return Err(Failure::usage(RAW_WITH_SEVERAL));
+        }
+    }
+    Ok(())
+}
+
+async fn execute(cli: &Cli, environment: &Environment, out: &Out) -> Result<Rendered, Failure> {
+    let flag = cli.global.hub.as_deref();
+    refuse_flags(cli)?;
     let mut options = Options::default();
     options.name = client_id(cli.global.client_id.as_deref(), environment);
     let control_block = rtt_control_block(&cli.command)?;
@@ -203,7 +235,7 @@ async fn execute(cli: &Cli, environment: &Environment, out: &Out) -> Result<Rend
         | Command::Wp { .. }
         | Command::Stack(_)
         | Command::Control { .. } => (Start::Never, None),
-        Command::Flash { .. } => (Start::Never, Some(LongRun::Flash)),
+        Command::Flash { verb } => (Start::Never, Some(LongRun::Flash(flash::method(verb)))),
         Command::Session {
             verb: SessionVerb::Watch { .. },
         } => (Start::Never, Some(LongRun::Watch)),
@@ -290,7 +322,7 @@ async fn connect_or_cut(
         end = EndSignal::new();
         // A second signal never turns a sent flash into exit 0
         match long_run {
-            LongRun::Flash => tokio::spawn(flash::exit_on_second(EndSignal::new())),
+            LongRun::Flash(kind) => tokio::spawn(flash::exit_on_second(EndSignal::new(), kind)),
             LongRun::Semihosting => tokio::spawn(semihosting::exit_on_second(EndSignal::new())),
             LongRun::Watch | LongRun::Rtt => tokio::spawn(end::exit_on_second(EndSignal::new())),
         };
@@ -302,9 +334,9 @@ async fn connect_or_cut(
     else {
         let cut = match long_run {
             Some(LongRun::Rtt) => Ok(rtt::cut(None, cli.global.json, out).await),
-            // No firmware verdict, so never exit 0
+            // No firmware verdict and nothing flashed, so never exit 0
             Some(LongRun::Semihosting) => Err(semihosting::interrupted(out).await),
-            Some(LongRun::Flash) => Ok(flash::interrupted()),
+            Some(LongRun::Flash(_)) => Err(flash::interrupted()),
             // Unreachable for None, whose end listens to nothing
             Some(LongRun::Watch) | None => Ok(session::final_document(&Ended::Interrupted, 0)),
         };
@@ -376,32 +408,17 @@ async fn dispatch(
         Command::Bp { verb } => points::breakpoint(client, verb).await,
         Command::Wp { verb } => points::watchpoint(client, verb).await,
         Command::Stack(args) => stack::run(client, args).await,
-        Command::Flash {
-            verb:
-                FlashVerb::Program {
-                    file,
-                    format,
-                    base_address,
-                    write,
-                    yes,
-                    session,
-                },
-        } => {
-            let asked = flash::Program {
-                file,
-                format: *format,
-                base_address: *base_address,
-                write: *write,
-                session: session.session,
-                confirm: confirm(*yes, environment),
-            };
-            flash::program(connected, options, &asked, cli.global.json, out, end).await
-        }
-        Command::Flash {
-            verb: FlashVerb::Erase { yes, session },
-        } => {
-            let (confirm, json) = (confirm(*yes, environment), cli.global.json);
-            flash::erase(connected, options, session.session, confirm, json, out, end).await
+        Command::Flash { verb } => {
+            flash_verb(
+                verb,
+                connected,
+                options,
+                environment,
+                cli.global.json,
+                out,
+                end,
+            )
+            .await
         }
         Command::Control { verb } => control::run(client, verb, environment.interactive).await,
         Command::Rtt(args) => {
@@ -446,6 +463,47 @@ async fn hub_verb(
         // Answered before connect
         HubVerb::Doctor | HubVerb::Trust { .. } | HubVerb::Identity { .. } => unreachable!(),
     }
+}
+
+/// Run one `opi flash` verb
+async fn flash_verb(
+    verb: &FlashVerb,
+    connected: &Connected,
+    options: &Options,
+    environment: &Environment,
+    json: bool,
+    out: &Out,
+    end: &mut EndSignal,
+) -> Result<Rendered, Failure> {
+    let (image, job, yes, session) = match verb {
+        FlashVerb::Program {
+            image,
+            write,
+            yes,
+            session,
+        } => (image, flash::Job::Program(write), yes, session),
+        FlashVerb::Verify {
+            image,
+            skip_sections,
+            yes,
+            session,
+        } => (image, flash::Job::Verify { skip_sections }, yes, session),
+        FlashVerb::Erase { area, yes, session } => {
+            let asked = flash::Erase {
+                area: *area,
+                session: session.session,
+                confirm: confirm(*yes, environment),
+            };
+            return flash::erase(connected, options, &asked, json, out, end).await;
+        }
+    };
+    let asked = flash::Request {
+        image,
+        job,
+        session: session.session,
+        confirm: confirm(*yes, environment),
+    };
+    flash::image(connected, options, &asked, json, out, end).await
 }
 
 /// `opi hub stop --force`: stop answering hub, else end its process

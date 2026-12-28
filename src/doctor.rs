@@ -8,15 +8,15 @@ use std::path::{Path, PathBuf};
 
 use opi_client::{ClientError, Options};
 use opi_protocol::{
-    HUB_LOG_FILE, HubStatus, HubStatusResult, Lenient, ProbeConnectionState, ProbeIdentity,
-    ProbeList, SessionList, SessionStatus,
+    HUB_LOG_FILE, HubStatus, HubStatusResult, Lenient, ProbeAccess, ProbeIdentity, ProbeList,
+    SessionList,
 };
 use serde_json::{Value, json};
 
 use crate::hub::{self, DoctorResult, key_and_log_text};
 use crate::life::{self, Connected, Found, HUB_OUTPUT_LOG, Start, StartFlags};
 use crate::out::Out;
-use crate::output::{Failure, Rendered};
+use crate::output::{Failure, OwnName, Rendered};
 use crate::{Environment, warn_bounds};
 
 /// The command a failed doctor tells the user to run again
@@ -55,44 +55,33 @@ pub async fn run(
 }
 
 /// A failed connect keeps its exit, name and message; the text adds the fix, the retry and the log
+///
+/// The failure name picks the fix
+/// Both names with a log come from a start, never from a hub URL
 fn no_hub(failure: Failure, environment: &Environment, flag: Option<&str>) -> Failure {
-    let mut report = format!("OPI setup: no working opi-hub ({})\n", failure.name());
-    // Another Hub API: the error line after it gives the next step
-    if failure.name() == "protocol_mismatch" {
-        report.push_str("Fix: fix the error below, then retry.\n");
-        let _ = writeln!(report, "Retry: {RETRY}");
-        return failure.with_report(report);
-    }
-    // A hub named by URL is never started here, its log is on its own machine; string write cannot fail
-    if let Ok(Some(dial)) = life::dial(environment, flag) {
-        let _ = writeln!(
-            report,
-            "Fix: check that the opi-hub at {} runs and answers, then retry.",
-            dial.url()
+    let named = |name: OwnName| failure.name() == name.as_str();
+    let mut log_lines = String::new();
+    let fix = if (named(OwnName::HubExited) || named(OwnName::HubStillStarting))
+        && let Ok(paths) = life::hub_paths(environment)
+    {
+        let output_log = paths.log_dir.join(HUB_OUTPUT_LOG);
+        log_lines = format!(
+            "Hub log: {}\nHub output log: {}\n",
+            paths.log_dir.join(HUB_LOG_FILE).display(),
+            output_log.display()
         );
-        let _ = writeln!(report, "Retry: {RETRY}");
+        format!("open {}; fix any error it reports", output_log.display())
+    } else if named(OwnName::HubUnreachable)
+        && let Ok(Some(dial)) = life::dial(environment, flag)
+    {
+        format!("check that the opi-hub at {} runs and answers", dial.url())
     } else {
-        let log_dir = life::hub_paths(environment).ok().map(|paths| paths.log_dir);
-        match &log_dir {
-            Some(log_dir) => {
-                let _ = writeln!(
-                    report,
-                    "Fix: open {}; fix the error it reports, then retry.",
-                    log_dir.join(HUB_OUTPUT_LOG).display()
-                );
-            }
-            None => report.push_str("Fix: fix the error below, then retry.\n"),
-        }
-        let _ = writeln!(report, "Retry: {RETRY}");
-        if let Some(log_dir) = &log_dir {
-            let _ = writeln!(report, "Hub log: {}", log_dir.join(HUB_LOG_FILE).display());
-            let _ = writeln!(
-                report,
-                "Hub output log: {}",
-                log_dir.join(HUB_OUTPUT_LOG).display()
-            );
-        }
-    }
+        "fix the error below".to_owned()
+    };
+    let report = format!(
+        "OPI setup: no working opi-hub ({})\nFix: {fix}, then retry.\nRetry: {RETRY}\n{log_lines}",
+        failure.name()
+    );
     failure.with_report(report)
 }
 
@@ -118,45 +107,43 @@ impl Reach {
     }
 }
 
-/// One listed probe with the session that holds it, when one does
+/// One listed probe
 struct Probe {
     identity: ProbeIdentity,
-    session: Option<String>,
+    /// Its session is closed and keeps the probe until its worker stopped
+    closing: bool,
 }
 
 impl Probe {
-    fn state(&self) -> Option<ProbeConnectionState> {
-        match &self.identity.connection_state {
-            Lenient::Known(state) => Some(*state),
-            Lenient::Unknown(_) => None,
-        }
-    }
-
-    /// Available, or in use in this hub (held by a session or an attach under way)
+    /// Free, or in use in this hub (held by a session or an attach under way)
     fn usable(&self) -> bool {
-        matches!(
-            self.state(),
-            Some(ProbeConnectionState::Available | ProbeConnectionState::InUse)
-        )
+        self.identity.session_id.is_some() || self.identity.attaching || self.identity.is_free()
     }
 
-    /// The state word as the hub sends it
-    fn state_word(&self) -> String {
-        match &self.identity.connection_state {
-            Lenient::Known(state) => word(state),
-            Lenient::Unknown(raw) => raw.clone(),
+    /// Who holds the probe, else whether this user may open it
+    fn state(&self) -> String {
+        match (self.identity.session_id, &self.identity.access) {
+            (Some(session), _) if self.closing => {
+                format!("in use in this hub (session {session} is closing)")
+            }
+            (Some(session), _) => format!("in use by session {session}"),
+            (None, _) if self.identity.attaching => "in use in this hub (attaching)".to_owned(),
+            (None, Lenient::Known(ProbeAccess::Allowed | ProbeAccess::NotChecked)) => {
+                "ready".to_owned()
+            }
+            (None, Lenient::Known(ProbeAccess::Denied)) => "permission denied".to_owned(),
+            (None, Lenient::Unknown(raw)) => raw.clone(),
         }
     }
 
     fn json(&self) -> Value {
-        let attaching = self.state() == Some(ProbeConnectionState::InUse) && self.session.is_none();
         json!({
             "selector": self.identity.selector,
             "kind": word(&self.identity.kind),
             "serial": self.identity.serial,
-            "state": self.state_word(),
-            "session": self.session,
-            "attaching": attaching,
+            "session_id": self.identity.session_id,
+            "attaching": self.identity.attaching,
+            "access": self.identity.access,
         })
     }
 
@@ -167,20 +154,11 @@ impl Probe {
             .as_deref()
             .map(|serial| format!(" [serial {serial}]"))
             .unwrap_or_default();
-        let state = match (self.state(), &self.session) {
-            (Some(ProbeConnectionState::Available), _) => "ready".to_owned(),
-            (Some(ProbeConnectionState::InUse), Some(session)) => {
-                format!("in use by session {session}")
-            }
-            (Some(ProbeConnectionState::InUse), None) => {
-                "in use in this hub (attaching)".to_owned()
-            }
-            (Some(ProbeConnectionState::Busy), _) => "busy in another program".to_owned(),
-            (Some(ProbeConnectionState::PermissionDenied), _) => "permission denied".to_owned(),
-            (Some(ProbeConnectionState::Error), _) => "error".to_owned(),
-            (None, _) => self.state_word(),
-        };
-        format!("Probe: {}{serial}: {state}\n", self.identity.selector)
+        format!(
+            "Probe: {}{serial}: {}\n",
+            self.identity.selector,
+            self.state()
+        )
     }
 }
 
@@ -209,10 +187,7 @@ async fn check(connected: &Connected) -> Result<Rendered, Failure> {
     let doctor = hub::doctor(client, &connected.dial)
         .await
         .map_err(|error| Failure::client(&error))?;
-    let sessions = if listed
-        .iter()
-        .any(|probe| probe.connection_state == Lenient::Known(ProbeConnectionState::InUse))
-    {
+    let sessions = if listed.iter().any(|probe| probe.session_id.is_some()) {
         client
             .call::<SessionList>(())
             .await
@@ -224,7 +199,9 @@ async fn check(connected: &Connected) -> Result<Rendered, Failure> {
     let probes: Vec<Probe> = listed
         .into_iter()
         .map(|identity| Probe {
-            session: holder(&sessions, &identity.selector),
+            closing: identity
+                .session_id
+                .is_some_and(|id| sessions.iter().all(|session| session.session_id != id)),
             identity,
         })
         .collect();
@@ -247,21 +224,6 @@ async fn check(connected: &Connected) -> Result<Rendered, Failure> {
             Err(Failure::setup(&name, advice, report.json(&name)?, text))
         }
     }
-}
-
-/// Ids of the sessions on a probe, comma separated; none while an attach is under way
-fn holder(sessions: &[SessionStatus], selector: &str) -> Option<String> {
-    let ids: Vec<String> = sessions
-        .iter()
-        .filter(|session| {
-            session
-                .probe
-                .as_ref()
-                .is_some_and(|probe| probe.selector == selector)
-        })
-        .map(|session| session.session_id.to_string())
-        .collect();
-    (!ids.is_empty()).then(|| ids.join(", "))
 }
 
 /// Everything doctor learned, printed as the document and as text
@@ -312,15 +274,15 @@ impl Report {
                 "No debug probe is connected.".to_owned(),
             ));
         };
-        let name = match first.state() {
-            Some(ProbeConnectionState::PermissionDenied) => PERMISSION,
-            Some(ProbeConnectionState::Busy) => BUSY_DEVICE,
-            _ => DRIVER,
+        let name = if first.identity.access == Lenient::Known(ProbeAccess::Denied) {
+            PERMISSION
+        } else {
+            DRIVER
         };
         let advice = format!(
             "probe {} is {}: reconnect it, then run {RETRY} again.",
             first.identity.selector,
-            first.state_word()
+            first.state()
         );
         Some((name.to_owned(), advice))
     }
@@ -335,7 +297,7 @@ impl Report {
     fn attach_commands(&self) -> impl Iterator<Item = String> + '_ {
         self.probes
             .iter()
-            .filter(|probe| probe.state() == Some(ProbeConnectionState::Available))
+            .filter(|probe| probe.identity.is_free())
             .map(|free| {
                 if self.probes.len() > 1 {
                     format!("opi session attach --probe {}", free.identity.selector)
@@ -445,3 +407,6 @@ fn status_text(status: &str) -> &str {
         other => other,
     }
 }
+
+#[cfg(test)]
+mod tests;

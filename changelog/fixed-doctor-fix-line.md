@@ -1,0 +1,1 @@
+`opi doctor` now sends you to the hub's output log only for `hub_exited` and `hub_still_starting`, and asks you to check a hub URL only for `hub_unreachable`. For any other failed connect it points to the error below it.

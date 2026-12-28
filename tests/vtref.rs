@@ -22,6 +22,8 @@ const HELD: &str = "target voltage: not measured while a session holds this prob
                     it reads after `opi session detach`\n";
 /// Text of a failed voltage read
 const READ_FAILED: &str = "target voltage: not measured (the read failed; the hub log says why)\n";
+/// Session id a scripted answer gives as the holder
+const HOLDER: &str = "sess-00000000000000000000000000000007";
 
 fn record(selector: &str, serial: &str, capabilities: &[&str]) -> ProbeRecord {
     ProbeRecord {
@@ -135,13 +137,13 @@ async fn a_probe_in_an_open_session_reports_no_value_and_takes_no_read() {
     hub.shutdown().await;
 }
 
-/// probe.list answer with one probe of this kind and state
-fn listed(kind: &str, state: &str) -> Value {
+/// probe.list answer with one probe of this kind and holder
+fn listed(kind: &str, session: Option<&str>, attaching: bool) -> Value {
     json!({"result": {"probes": [{
         "selector": MEASURED, "serial": MEASURED_SERIAL,
-        "firmware_version": null, "board_revision": null,
+        "firmware_version": null,
         "capabilities": [], "kind": kind,
-        "connection_state": state, "target_voltage_mv": null}]}})
+        "session_id": session, "attaching": attaching, "access": "allowed"}]}})
 }
 
 /// probe.vtref answer with no value
@@ -151,37 +153,36 @@ fn no_voltage() -> Value {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_missing_voltage_says_the_kind_the_hold_or_the_failed_read() {
-    for (kind, state, text) in [
-        ("cmsis_dap", "available", NO_READ_KIND),
-        ("cmsis_dap", "in_use", NO_READ_KIND),
-        ("other", "available", NO_READ_KIND),
-        ("other", "in_use", NO_READ_KIND),
-        ("a_later_kind", "available", NO_READ_KIND),
-        ("stlink", "in_use", HELD),
-        ("jlink", "in_use", HELD),
-        ("stlink", "available", READ_FAILED),
-        ("jlink", "available", READ_FAILED),
-        // Held by another process, not by a session
-        ("stlink", "busy", READ_FAILED),
+    for (kind, session, attaching, text) in [
+        ("cmsis_dap", None, false, NO_READ_KIND),
+        ("cmsis_dap", Some(HOLDER), false, NO_READ_KIND),
+        ("a_later_kind", None, false, NO_READ_KIND),
+        ("stlink", Some(HOLDER), false, HELD),
+        ("jlink", Some(HOLDER), false, HELD),
+        // Held for an attach, no session yet
+        ("stlink", None, true, HELD),
+        ("stlink", None, false, READ_FAILED),
+        ("jlink", None, false, READ_FAILED),
     ] {
+        let case = format!("{kind} {session:?} attaching {attaching}");
         let answers = vec![
-            ("probe.list", listed(kind, state)),
+            ("probe.list", listed(kind, session, attaching)),
             ("probe.vtref", no_voltage()),
         ];
         let (url, seen) = recording_hub(true, answers).await;
         let output = opi_at(&url, &["probe", "vtref"]).await;
-        assert_eq!(code(&output), Some(0), "{kind} {state}: {output:?}");
-        assert_eq!(stdout(&output), text, "{kind} {state}");
+        assert_eq!(code(&output), Some(0), "{case}: {output:?}");
+        assert_eq!(stdout(&output), text, "{case}");
         assert!(
             methods(&seen).iter().any(|method| method == "probe.vtref"),
-            "{kind} {state}: the hub is asked first"
+            "{case}: the hub is asked first"
         );
 
         let output = opi_at(&url, &["--json", "probe", "vtref"]).await;
         assert_eq!(
             document(&output)["result"],
             json!({"target_voltage_mv": null}),
-            "{kind} {state}"
+            "{case}"
         );
     }
 }
@@ -193,7 +194,7 @@ async fn a_probe_gone_or_a_failed_list_after_the_voltage_read_gives_the_failed_r
         json!({"error": {"code": -32603, "message": "probe list failed"}}),
     ] {
         let answers = vec![
-            ("probe.list", listed("stlink", "available")),
+            ("probe.list", listed("stlink", None, false)),
             ("probe.list", second.clone()),
             ("probe.vtref", no_voltage()),
         ];

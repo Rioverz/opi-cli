@@ -430,7 +430,7 @@ pub fn normalized(value: Value) -> Value {
                         | "duration_ms" | "since_ms" => {
                             json!(0)
                         }
-                        "session_id" => json!("sess-<id>"),
+                        "session_id" if !member.is_null() => json!("sess-<id>"),
                         "gdb_address" => gdb_address(member),
                         "origin" => origin(member),
                         _ => normalized(member),
@@ -1193,7 +1193,7 @@ impl<F: Fn(&Value) -> Reply> Stub<F> {
             let mut request: Value = serde_json::from_str(&text).unwrap();
             request[STUB_CONNECTION] = json!(connection);
             let method = request["method"].as_str().unwrap_or_default();
-            flash_end.sent |= matches!(method, "flash.program" | "flash.erase");
+            flash_end.sent |= matches!(method, "flash.program" | "flash.verify" | "flash.erase");
             self.log.add(method);
             let mut answer = match (self.reply)(&request) {
                 Reply::Answer(answer) => answer,
@@ -1324,9 +1324,9 @@ pub fn capabilities() -> Value {
 pub fn one_probe() -> Value {
     json!({"result": {"probes": [{
         "selector": "scripted-probe", "serial": "SCRIPTED",
-        "firmware_version": null, "board_revision": null,
+        "firmware_version": null,
         "capabilities": [], "kind": "cmsis_dap",
-        "connection_state": "available", "target_voltage_mv": null}]}})
+        "session_id": null, "attaching": false, "access": "allowed"}]}})
 }
 
 /// Scripted answer of an empty RTT subscribe

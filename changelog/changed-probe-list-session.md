@@ -1,0 +1,2 @@
+`opi probe list` now shows the session that holds each probe (`SESSION`: a session id, `attaching` or `-`) in place of `STATE`, and a line for a probe this user has no access to. In JSON a probe has `session_id`, `attaching` and `access` in place of `connection_state`, `target_voltage_mv` and `board_revision`.
+`opi doctor` now says when the session that holds a probe is closing. Its `--json` probes have `session_id` and `access` in place of `session` and `state`.

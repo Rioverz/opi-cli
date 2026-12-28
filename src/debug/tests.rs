@@ -15,11 +15,12 @@ fn status(run_state: &RunState) -> SessionStatus {
 }
 
 #[test]
-fn only_halted_ends_the_wait_and_running_or_recovering_keep_it() {
+fn only_halted_ends_the_wait_and_running_recovering_or_not_read_keep_it() {
     for (run_state, waited) in [
         (RunState::Halted, Waited::Done),
         (RunState::Running, Waited::Wait),
         (RunState::Recovering, Waited::Wait),
+        (RunState::NotRead, Waited::Wait),
         (RunState::Detached, Waited::Stopped),
         (RunState::LockedUp, Waited::Stopped),
         (RunState::Unknown("frozen".into()), Waited::Stopped),

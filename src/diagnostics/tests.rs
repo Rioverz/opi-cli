@@ -72,8 +72,7 @@ fn target(name: &str) -> Value {
 }
 
 fn probe(serial: &str) -> Value {
-    json!({"selector": format!("0483:374b:{serial}"), "serial": serial, "kind": "stlink",
-           "connection_state": "connected"})
+    json!({"selector": format!("0483:374b:{serial}"), "serial": serial, "kind": "stlink"})
 }
 
 fn line(method: &str, params: Value) -> String {

@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use std::str::FromStr;
 
 use clap::Parser;
-use opi_client::{AccessError, ClientError, UnsafeReason};
+use opi_client::{AccessError, ClientError};
+use opi_crash::private::{EntryReason, Place, Refusal};
 use opi_identity::Fingerprint;
 use opi_protocol::{ErrorCode, HostOs, HubPaths};
 use serde_json::{Map, json};
@@ -17,6 +18,19 @@ use crate::exit_codes::Exit;
 use crate::hub::{self, DoctorResult, Finding, HubKey};
 use crate::life;
 use crate::output::{self, Failure};
+
+/// File mode other accounts can write with
+const WRITABLE: u32 = 0o666;
+
+/// Refusal of a file by the check of the opi-hub key
+fn refused_entry(path: &Path, reason: EntryReason) -> Refusal {
+    Refusal {
+        place: Place::Entry,
+        kind: None,
+        path: path.to_owned(),
+        reason,
+    }
+}
 
 /// One of each opi-hub key refusal
 pub(crate) fn access_refusals() -> [AccessError; 11] {
@@ -30,10 +44,7 @@ pub(crate) fn access_refusals() -> [AccessError; 11] {
             path: path.clone(),
             source: io(),
         },
-        AccessError::Unsafe {
-            path: path.clone(),
-            reason: UnsafeReason::WritableByOther,
-        },
+        AccessError::Unsafe(refused_entry(&path, EntryReason::Rights(WRITABLE))),
         AccessError::Refused {
             url: url.clone(),
             path: path.clone(),
@@ -42,10 +53,7 @@ pub(crate) fn access_refusals() -> [AccessError; 11] {
             url: url.clone(),
             path: path.clone(),
         },
-        AccessError::NamedUnsafe {
-            path: path.clone(),
-            reason: UnsafeReason::Link,
-        },
+        AccessError::NamedUnsafe(refused_entry(&path, EntryReason::Link)),
         AccessError::OtherOwner {
             path: path.clone(),
             owner: "other".to_owned(),

@@ -241,6 +241,41 @@ pub fn opi_command(args: &[&str]) -> (Command, tempfile::TempDir) {
     (command, data)
 }
 
+/// Stderr line of a run whose stdout is a full disk
+#[cfg(target_os = "linux")]
+pub const FULL_STDOUT_LINE: &str =
+    "opi: error: cannot write stdout: No space left on device (os error 28)\n";
+
+/// File whose every write finds the disk full
+#[cfg(target_os = "linux")]
+fn full_disk() -> std::fs::File {
+    std::fs::File::options()
+        .write(true)
+        .open("/dev/full")
+        .unwrap()
+}
+
+/// Exit of opi-cli on a full disk, which stderr names once
+#[cfg(target_os = "linux")]
+pub async fn told_on_a_full_disk(args: &[&str]) -> Option<i32> {
+    let (mut command, _data) = opi_command(args);
+    let mut child = command.stdout(full_disk()).spawn().unwrap();
+    let exit = ended_within(&mut child, LINE_BOUND, "opi on a full disk").await;
+    let err = stderr_of(&mut child);
+    assert_eq!(err.matches(FULL_STDOUT_LINE).count(), 1, "{args:?}: {err}");
+    assert!(!err.contains("stdout_closed"), "{args:?}: {err}");
+    exit
+}
+
+/// Exit of opi-cli that can write neither stdout nor stderr
+#[cfg(target_os = "linux")]
+pub async fn exit_with_both_streams_full(args: &[&str]) -> Option<i32> {
+    let (mut command, _data) = opi_command(args);
+    command.stdout(full_disk()).stderr(full_disk());
+    let mut child = command.spawn().unwrap();
+    ended_within(&mut child, LINE_BOUND, "opi on two full disks").await
+}
+
 /// Spawn opi-cli child with own data directory
 pub fn spawn(args: &[&str]) -> (Child, tempfile::TempDir) {
     let (mut command, data) = opi_command(args);

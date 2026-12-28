@@ -45,13 +45,16 @@ every client), attach again with `--semihosting`, then `opi debug reset` so the 
 ## Exit codes
 - 0: the firmware exited with success. Only this gives 0.
 - 12 `firmware_failed`: the firmware exited with an error. In JSON, `error.data` is the document above.
-- An end before the firmware exits is never 0; the line before the error says `semihosting ended:` and why: 10
-  `interrupted` (Ctrl-C or SIGTERM), 9 `session_closed` (another client's detach, a lost probe, or a normal stop of
-  opi-hub; the command cannot tell which), 9 `stdout_closed` (for example `| head`), 3 `hub_stopped` (opi-hub stopped
-  before it could close the session).
+- An end before the firmware exits is never 0; except when stdout cannot be written, the line before the error says
+  `semihosting ended:` and why: 10 `interrupted` (Ctrl-C or SIGTERM), 9 `session_closed` (another client's detach, a
+  lost probe, or a normal stop of opi-hub; the command cannot tell which), 9 `stdout_closed` (for example `| head`),
+  3 `hub_stopped` (opi-hub stopped before it could close the session).
 - Once the exit came, the command reads on with no wait until the text runs out. A Ctrl-C there keeps 0 or 12
-  once the last text is out, and a second Ctrl-C or SIGTERM exits 10 at once. A closed stdout keeps 0 or 12.
-- 2: the session was attached without `--semihosting` (the message says to attach with it), or a bad flag.
+  once the last text is out, and a second Ctrl-C or SIGTERM exits 10 at once. A pipe whose reader
+  leaves, as with `| head`, then keeps 0 or 12.
+- 2: the session was attached without `--semihosting` (the message says to attach with it), or a bad flag. Also
+  `unwritable_file`: stdout cannot be written, for example because the disk behind a redirect is full. The firmware may
+  have exited with success. A run that failed for another reason keeps its own exit and prints this error too.
 - 3: the connection to opi-hub was lost.
 
 A halt for any other reason (a breakpoint, `opi debug halt`, a HardFault loop or a lockup) does not end the

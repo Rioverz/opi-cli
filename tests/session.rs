@@ -1461,7 +1461,7 @@ async fn a_change_with_no_session_flag_on_another_clients_session_stops_and_atta
     let mut probes = one_probe();
     let mut in_use = probes["result"]["probes"][0].clone();
     in_use["selector"] = json!("probe-in-session");
-    in_use["connection_state"] = json!("in_use");
+    in_use["session_id"] = json!("sess-00000000000000000000000000000007");
     probes["result"]["probes"]
         .as_array_mut()
         .unwrap()

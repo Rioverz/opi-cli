@@ -264,6 +264,10 @@ async fn watch_prints_feed_lines_and_log_show_prints_the_same_from_the_saved_fil
 
     assert_done_means(events);
 
+    // opi-hub writes the saved file on its own thread, its stop writes the rest
+    holder.close().await;
+    hub.shutdown().await;
+
     // Saved file prints same lines, read results lack time and bytes
     let shown = log_show_after(&logs.join("sessions"), seq, &dir.path().join("cut.jsonl")).await;
     assert_eq!(
@@ -271,9 +275,6 @@ async fn watch_prints_feed_lines_and_log_show_prints_the_same_from_the_saved_fil
         read_results_bare(events),
         "log show differs from watch"
     );
-
-    holder.close().await;
-    hub.shutdown().await;
 }
 
 /// GDB packet with checksum
@@ -391,6 +392,20 @@ async fn a_gdb_read_in_blocks_is_one_fold_in_the_saved_log_and_every_read_on_the
     );
     assert!(blocks >= 16, "{reads:?}");
 
+    // Watch may split the fold on wall-clock quiet, each read still shows
+    let (exit, lines) = text.rest().await;
+    assert_eq!(exit, Some(0), "{lines:?}");
+    let in_folds: Vec<usize> = lines.iter().filter_map(|line| fold_reads(line)).collect();
+    let alone = lines
+        .iter()
+        .filter(|line| line.contains(" debug_read_memory "))
+        .count();
+    assert!(!in_folds.is_empty(), "no fold line: {lines:?}");
+    assert_eq!(in_folds.iter().sum::<usize>() + alone, blocks, "{lines:?}");
+
+    // opi-hub writes the saved file on its own thread, its stop writes the rest
+    hub.shutdown().await;
+
     // Saved log folds by opi-hub clock, one issued and one result line
     let shown = log_show_after(&logs.join("sessions"), seq, &dir.path().join("cut.jsonl")).await;
     let folded: Vec<usize> = shown
@@ -408,18 +423,6 @@ async fn a_gdb_read_in_blocks_is_one_fold_in_the_saved_log_and_every_read_on_the
         "no block shows alone: {shown:?}"
     );
     assert_eq!(fold_reads(&shown[folded[0]]), Some(blocks), "{shown:?}");
-
-    // Watch may split the fold on wall-clock quiet, each read still shows
-    let (exit, lines) = text.rest().await;
-    assert_eq!(exit, Some(0), "{lines:?}");
-    let in_folds: Vec<usize> = lines.iter().filter_map(|line| fold_reads(line)).collect();
-    let alone = lines
-        .iter()
-        .filter(|line| line.contains(" debug_read_memory "))
-        .count();
-    assert!(!in_folds.is_empty(), "no fold line: {lines:?}");
-    assert_eq!(in_folds.iter().sum::<usize>() + alone, blocks, "{lines:?}");
-    hub.shutdown().await;
 }
 
 /// Session of the saved lines

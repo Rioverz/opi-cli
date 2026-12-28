@@ -31,6 +31,10 @@ const AFTER: &str = "opi-cli's exit closes the connection, so opi-hub asks the f
      clean only before the write began: the flash may have stopped or completed. Check the target \
      with `opi session status` and run the flash again (a program reads its image back) before running it";
 
+/// Next step after a verify whose outcome nobody knows
+const AFTER_VERIFY: &str = "nothing was written to flash, but the core may be reset or halted. Check it with \
+     `opi session status`, and run `opi debug reset` before running it";
+
 /// Command result as JSON and human text
 #[derive(Debug)]
 pub struct Rendered {
@@ -399,6 +403,14 @@ impl Failure {
         failure
     }
 
+    /// Flash differs from the image of a verify, exit 8 as `flash_outcome`
+    pub(crate) fn flash_differs(result: Value) -> Self {
+        let mut failure = Self::flash_outcome(result);
+        "the target's flash does not match the image; nothing was written"
+            .clone_into(&mut failure.message);
+        failure
+    }
+
     /// Unknown flash outcome, exit 9 with opi-hub flash result as data
     ///
     /// Data marks target state uncertain
@@ -423,6 +435,13 @@ impl Failure {
             format!("{cut}; {AFTER}"),
         )
         .uncertain()
+    }
+
+    /// Verify cut, outcome unknown, exit 9 with the target flagged
+    pub(crate) fn verify_unknown(cut: &str) -> Self {
+        let mut failure = Self::flash_unknown(cut);
+        failure.message = format!("{cut}; {AFTER_VERIFY}");
+        failure
     }
 
     /// Same failure with the target state flagged uncertain in its data
@@ -793,15 +812,18 @@ pub(crate) fn bad_result(error: &ClientError) -> bool {
     error.unreadable_result().is_some()
 }
 
-/// opi-hub message plus next step for lost target or probe
+/// opi-hub message plus next step for a lost or releasing probe
 fn next_step(code: ErrorCode, message: &str, reason: Option<&str>) -> String {
-    match (code, reason) {
-        (ErrorCode::TransportLoss, Some("target_lost" | "probe_disconnected")) => format!(
-            "{}; opi session status shows what became of the session",
-            message.trim_end_matches('.')
-        ),
-        _ => message.to_owned(),
-    }
+    let step = match (code, reason) {
+        (ErrorCode::TransportLoss, Some("target_lost" | "probe_disconnected")) => {
+            "opi session status shows what became of the session"
+        }
+        (_, Some("probe_releasing")) => {
+            "the last session's worker is still stopping: try again in a few seconds"
+        }
+        _ => return message.to_owned(),
+    };
+    format!("{}; {step}", message.trim_end_matches('.'))
 }
 
 /// Message plus where uncertain flash stopped and what to run again
@@ -860,6 +882,7 @@ fn with_flash_retry(message: String, data: Option<&RpcErrorData>) -> String {
             | Method::DebugClearWatchpoint
             | Method::DebugLoadDebugInfo
             | Method::DebugStackTrace
+            | Method::FlashVerify
             | Method::GdbInfo
             | Method::RttSubscribe
             | Method::RttUnsubscribe

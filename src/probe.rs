@@ -2,8 +2,8 @@
 
 use opi_client::Client;
 use opi_protocol::{
-    Lenient, ProbeConnectionState, ProbeIdentity, ProbeKind, ProbeList, ProbeListResult,
-    ProbeVtref, ProbeVtrefParams,
+    Lenient, ProbeAccess, ProbeIdentity, ProbeKind, ProbeList, ProbeListResult, ProbeVtref,
+    ProbeVtrefParams,
 };
 use serde_json::Value;
 
@@ -64,7 +64,7 @@ pub fn vtref_text(millivolts: Option<u64>, probe: Option<&ProbeIdentity>) -> Str
         Some(probe) if !matches!(probe.kind, ProbeKind::Stlink | ProbeKind::Jlink) => {
             "not measured (this probe kind does not report it)"
         }
-        Some(probe) if probe.connection_state == Lenient::Known(ProbeConnectionState::InUse) => {
+        Some(probe) if probe.session_id.is_some() || probe.attaching => {
             "not measured while a session holds this probe; it reads after `opi session detach`"
         }
         _ => "not measured (the read failed; the hub log says why)",
@@ -72,13 +72,13 @@ pub fn vtref_text(millivolts: Option<u64>, probe: Option<&ProbeIdentity>) -> Str
     format!("target voltage: {reason}\n")
 }
 
-const HEADER: [&str; 4] = ["SELECTOR", "KIND", "SERIAL", "STATE"];
+const HEADER: [&str; 4] = ["SELECTOR", "KIND", "SERIAL", "SESSION"];
 
 pub(crate) fn human(list: &ProbeListResult, json: &Value) -> String {
     if list.probes.is_empty() {
         return "no probes\n".to_owned();
     }
-    // Kind and state as opi-hub text, unknown values included
+    // Kind as opi-hub text, unknown values included
     let rows: Vec<[String; 4]> = list
         .probes
         .iter()
@@ -88,9 +88,25 @@ pub(crate) fn human(list: &ProbeListResult, json: &Value) -> String {
                 probe.selector.clone(),
                 text(&encoded["kind"]),
                 probe.serial.clone().unwrap_or_else(|| "-".to_owned()),
-                text(&encoded["connection_state"]),
+                holder(probe),
             ]
         })
         .collect();
-    text_table(HEADER, rows)
+    let mut table = text_table(HEADER, rows);
+    for probe in &list.probes {
+        if probe.access == Lenient::Known(ProbeAccess::Denied) {
+            table.push_str(&probe.selector);
+            table.push_str(": no access: see opi doctor\n");
+        }
+    }
+    table
+}
+
+/// Session cell of a probe: the session id, attaching, or - for none
+fn holder(probe: &ProbeIdentity) -> String {
+    match probe.session_id {
+        Some(session) => session.to_string(),
+        None if probe.attaching => "attaching".to_owned(),
+        None => "-".to_owned(),
+    }
 }

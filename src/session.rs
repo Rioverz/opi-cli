@@ -536,7 +536,9 @@ pub fn capabilities_text(id: SessionId, capabilities: &Capabilities) -> String {
         ),
         (
             "hardware breakpoint count",
-            capabilities.hardware_breakpoint_count.to_string(),
+            capabilities
+                .hardware_breakpoint_count
+                .map_or_else(|| "not reported".to_owned(), |count| count.to_string()),
         ),
         (
             "software breakpoints",
