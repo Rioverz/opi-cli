@@ -95,4 +95,4 @@ lto = "thin"
 
 [package.metadata.dist]
 dist = true
-include = ["licenses/"]
+include = ["licenses/", "skill/"]

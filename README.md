@@ -106,6 +106,12 @@ Paste that line into a GDB for your target's architecture. Each probe keeps its 
 another of your programs holds that port, the hub picks a free one and `opi gdb` prints it. OpenOCD also uses 3333 by
 default. More in [GDB with opi-cli](https://github.com/Rioverz/opi-cli/blob/main/docs/gdb.md).
 
+### Coding agents
+
+[`skill/opi`](https://github.com/Rioverz/opi-cli/tree/main/skill/opi) teaches a coding agent to use `opi`: the commands, how to read their results, and
+two recipes, for a crash and for a log line. Copy the folder to where your agent reads skills, for example
+`~/.claude/skills/opi`. For an installed release, take it from that release's tag.
+
 ## Commands
 
 `opi commands` lists every command with its one-line help; [`docs/commands.md`](https://github.com/Rioverz/opi-cli/blob/main/docs/commands.md) is generated from the same command tree.
