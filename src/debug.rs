@@ -219,7 +219,7 @@ enum Waited {
 fn halt_wait_step(status: &SessionStatus) -> Waited {
     match status.run_state {
         RunState::Halted => Waited::Done,
-        RunState::Running | RunState::Recovering => Waited::Wait,
+        RunState::Running | RunState::Recovering | RunState::NotRead => Waited::Wait,
         RunState::Detached | RunState::LockedUp | RunState::Unknown(_) => Waited::Stopped,
     }
 }

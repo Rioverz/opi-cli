@@ -3,16 +3,16 @@
   "result": {
     "probes": [
       {
-        "board_revision": null,
+        "access": "<by host>",
+        "attaching": false,
         "capabilities": [
           "cmsis-dap"
         ],
-        "connection_state": "available",
         "firmware_version": "scripted",
         "kind": "cmsis_dap",
         "selector": "scripted-probe",
         "serial": "SCRIPTED",
-        "target_voltage_mv": null
+        "session_id": null
       }
     ]
   },

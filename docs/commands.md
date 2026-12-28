@@ -37,6 +37,7 @@ Generated from `src/commands.rs`; do not edit by hand.
 - `opi wp set`
 - `opi wp clear`
 - `opi flash program`
+- `opi flash verify`
 - `opi flash erase`
 - `opi control force`
 - `opi rtt`

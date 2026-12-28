@@ -1,4 +1,4 @@
-//! Flash program and erase, events in order before result
+//! Flash program, verify and erase, events in order before result
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -7,17 +7,18 @@ use std::path::Path;
 use std::time::Duration;
 
 use opi_client::{
-    Client, ClientError, Event, Events, Options, ProgramOptions, Session, error_reading,
+    Client, ClientError, Event, Events, Options, ProgramOptions, Session, VerifyOptions,
+    error_reading,
 };
 use opi_protocol::{
-    EraseToken, ErrorCode, FlashOutcome, FlashRegion, FlashResult, ImageFormat, Lenient, Method,
-    OperationPhase, RpcErrorData, SessionId, SessionOperationParams, SessionStatus, TargetIdentity,
-    UserFileAcceptance, UserFileCheck,
+    EraseRegion, EraseToken, ErrorCode, FlashOutcome, FlashRange, FlashRegion, FlashResult,
+    ImageFormat, Lenient, Method, OperationPhase, ResetAfterProgram, RpcErrorData, SessionId,
+    SessionOperationParams, SessionStatus, TargetIdentity, UserFileAcceptance, UserFileCheck,
 };
 use serde_json::Value;
 use tokio::sync::Notify;
 
-use crate::commands::{ImageFormatArg, WriteArgs};
+use crate::commands::{EraseArgs, FlashVerb, ImageArgs, ImageFormatArg, WriteArgs};
 use crate::confirm::{Confirm, Decision};
 use crate::end::EndSignal;
 use crate::exit_codes::{self, Exit};
@@ -25,52 +26,94 @@ use crate::lease;
 use crate::life::Connected;
 use crate::out::{Batch, Out};
 use crate::output::{self, Failure, OwnName, Rendered, WARNING_PREFIX, encoded_text, text};
-use crate::session::{Ended, event_line, event_text, pick, shown};
+use crate::session::{event_line, event_text, pick, shown};
 
-/// Flash Program Request
-pub struct Program<'a> {
-    pub file: &'a Path,
-    pub format: Option<ImageFormatArg>,
-    pub base_address: Option<u64>,
-    pub write: WriteArgs,
+/// Program or verify request
+pub struct Request<'a> {
+    pub image: &'a ImageArgs,
+    pub job: Job<'a>,
     pub session: Option<SessionId>,
     pub confirm: Confirm,
 }
 
-/// Program flash, format and file checked before sending
-pub async fn program(
+/// Flash Erase Request
+pub struct Erase {
+    pub area: EraseArgs,
+    pub session: Option<SessionId>,
+    pub confirm: Confirm,
+}
+
+/// What is done with the image
+#[derive(Debug, Clone, Copy)]
+pub enum Job<'a> {
+    Program(&'a WriteArgs),
+    Verify { skip_sections: &'a [String] },
+}
+
+impl Job<'_> {
+    fn method(self) -> Method {
+        match self {
+            Self::Program(_) => Method::FlashProgram,
+            Self::Verify { .. } => Method::FlashVerify,
+        }
+    }
+}
+
+/// opi-hub method of a flash command
+pub fn method(verb: &FlashVerb) -> Method {
+    match verb {
+        FlashVerb::Program { .. } => Method::FlashProgram,
+        FlashVerb::Verify { .. } => Method::FlashVerify,
+        FlashVerb::Erase { .. } => Method::FlashErase,
+    }
+}
+
+/// Program flash or compare it, format and file checked before sending
+pub async fn image(
     connected: &Connected,
     options: &Options,
-    asked: &Program<'_>,
+    asked: &Request<'_>,
     json: bool,
     out: &Out,
     end: &mut EndSignal,
 ) -> Result<Rendered, Failure> {
     let client = &connected.client;
-    let format = format(asked.file, asked.format)?;
-    if format == ImageFormat::Raw && asked.base_address.is_none() {
+    let ImageArgs {
+        file,
+        format: flag,
+        base_address: base,
+    } = asked.image;
+    let (format, base) = (format(file, *flag)?, *base);
+    if format == ImageFormat::Raw && base.is_none() {
         return Err(Failure::usage(
             "a raw image needs --base-address <address>; nothing was sent",
         ));
     }
-    let image = std::fs::read(asked.file).map_err(|error| {
+    let image = std::fs::read(file).map_err(|error| {
         Failure::own(
             Exit::Usage,
             OwnName::UnreadableFile,
-            format!(
-                "cannot read {}: {error}; nothing was sent",
-                asked.file.display()
-            ),
+            format!("cannot read {}: {error}; nothing was sent", file.display()),
         )
     })?;
     let Some((id, status)) = picked(client, asked.session, end).await? else {
-        return Ok(interrupted());
+        return Err(interrupted());
     };
-    out.send(said(&[flash_line(
-        &asked.file.display().to_string(),
-        &status,
-    )?]))
-    .await;
+    let mut lines = vec![flash_line(&file.display().to_string(), &status)?];
+    lines.extend(core_mismatch_line(&status));
+    out.send(said(&lines)).await;
+    let chip_erase = matches!(asked.job, Job::Program(write) if write.chip_erase);
+    let token = if chip_erase {
+        let (lines, what, token) = full_erase_notice(&status, asked.confirm, EraseAsk::ChipErase)?;
+        out.send(said(&lines)).await;
+        let question = format!("Erase the whole chip of {}? [y/N] ", target(&status)?);
+        let Some(()) = agreed(asked.confirm, &what, &question, out, end).await? else {
+            return Err(interrupted());
+        };
+        Some(token)
+    } else {
+        None
+    };
     // In pieces, so an image of any size fits the hub request limit
     let Some(upload) = end
         .before(client.upload(image.as_slice()))
@@ -78,19 +121,30 @@ pub async fn program(
         .transpose()
         .map_err(|error| Failure::client(&error))?
     else {
-        return Ok(interrupted());
+        return Err(interrupted());
     };
-    // Omitted verify or restore means opi-hub default
-    let verify = asked.write.no_verify.then_some(false);
-    let restore_unwritten = asked.write.restore_unwritten.then_some(true);
-    let program_options = move |accept_failed_checks| ProgramOptions {
-        verify,
-        restore_unwritten,
-        accept_failed_checks,
+    let (job, held, token) = (asked.job, &upload, &token);
+    let send = async move |session: Session<'_>, accept_failed_checks| match job {
+        Job::Program(write) => {
+            let options = ProgramOptions {
+                accept_failed_checks,
+                erase_token: token.clone(),
+                ..write_options(write)
+            };
+            session
+                .program_upload_with_options(format, held, base, options)
+                .await
+        }
+        Job::Verify { skip_sections } => {
+            let options = VerifyOptions {
+                skip_sections: skip_sections.to_vec(),
+                accept_failed_checks,
+            };
+            session.verify_upload(format, held, base, options).await
+        }
     };
-    let base = asked.base_address;
-    let held = &upload;
-    let mut watching = Watching::new(connected, options, out, &status, Method::FlashProgram);
+    let kind = job.method();
+    let mut watching = Watching::new(connected, options, out, &status, kind, chip_erase);
     let leased = send_accepting(
         &mut watching,
         id,
@@ -99,16 +153,8 @@ pub async fn program(
         json,
         out,
         end,
-        async move |session: Session<'_>| {
-            session
-                .program_upload_with_options(format, held, base, program_options(None))
-                .await
-        },
-        async move |session: Session<'_>, acceptance| {
-            session
-                .program_upload_with_options(format, held, base, program_options(Some(acceptance)))
-                .await
-        },
+        async |session: Session<'_>| send(session, None).await,
+        async |session: Session<'_>, acceptance| send(session, Some(acceptance)).await,
     )
     .await;
     // Only after a known outcome, a hung hub must not hold back exit 9
@@ -117,61 +163,130 @@ pub async fn program(
         upload.discard().await.ok();
     }
     let Some(leased) = leased? else {
-        return Ok(interrupted());
+        return Err(interrupted());
     };
-    finish("flash program", &leased, out).await
+    finish(kind, &leased, out).await
 }
 
-/// Erase main flash with token from session status, never typed
+/// Options of a program, one left out means the opi-hub default
+fn write_options(write: &WriteArgs) -> ProgramOptions {
+    ProgramOptions {
+        verify: write.no_verify.then_some(false),
+        restore_unwritten: write.restore_unwritten.then_some(true),
+        preverify: write.preverify.then_some(true),
+        disable_double_buffering: write.disable_double_buffering.then_some(true),
+        skip_sections: write.skip_sections.clone(),
+        reset: write.halt.then_some(ResetAfterProgram::Halt),
+        chip_erase: write.chip_erase.then_some(true),
+        ..ProgramOptions::default()
+    }
+}
+
+/// Erase main flash, a range or all flash
+///
+/// Token from session status, never typed
 pub async fn erase(
     connected: &Connected,
     options: &Options,
-    session: Option<SessionId>,
-    confirm: Confirm,
+    asked: &Erase,
     json: bool,
     out: &Out,
     end: &mut EndSignal,
 ) -> Result<Rendered, Failure> {
     let client = &connected.client;
-    let Some((id, status)) = picked(client, session, end).await? else {
-        return Ok(interrupted());
+    let area = asked.area;
+    let range = match (area.start, area.end) {
+        (Some(start), Some(end)) if start >= end => {
+            return Err(Failure::usage(
+                "--end must be above --start; nothing was sent",
+            ));
+        }
+        (Some(start), Some(end)) => Some(FlashRange { start, end }),
+        _ => None,
     };
-    let (lines, token) = erase_notice(&status)?;
-    out.send(said(&lines)).await;
-    // Write notice before prompt, prompt goes to stderr directly
-    out.drained().await;
+    let Some((id, status)) = picked(client, asked.session, end).await? else {
+        return Err(interrupted());
+    };
     let target = target(&status)?;
-    let what = format!("This erases the main flash of {target}; it cannot be undone.");
-    let question = format!("Erase the main flash of {target}? [y/N] ");
-    let Some(()) = end
-        .before(confirm.ask(&what, &question))
-        .await
-        .transpose()?
-    else {
-        return Ok(interrupted());
+    let (lines, what, token, question) = if let Some(range) = range {
+        let (mut lines, what, token) = range_notice(&status, range)?;
+        if let Some(line) = core_mismatch_line(&status) {
+            lines.insert(1, line);
+        }
+        let question = format!("Erase these sectors of {target}? [y/N] ");
+        (lines, what, token, question)
+    } else if area.all {
+        let (mut lines, what, token) =
+            full_erase_notice(&status, asked.confirm, EraseAsk::EraseAll)?;
+        lines.insert(0, flash_line("erase all flash", &status)?);
+        if let Some(line) = core_mismatch_line(&status) {
+            lines.insert(1, line);
+        }
+        let question = format!("Erase all flash of {target}? [y/N] ");
+        (lines, what, token, question)
+    } else {
+        let (lines, token) = erase_notice(&status)?;
+        let what = format!("This erases the main flash of {target}; it cannot be undone.");
+        let question = format!("Erase the main flash of {target}? [y/N] ");
+        (lines, what, token, question)
     };
-    let resend = token.clone();
-    let mut watching = Watching::new(connected, options, out, &status, Method::FlashErase);
+    out.send(said(&lines)).await;
+    let Some(()) = agreed(asked.confirm, &what, &question, out, end).await? else {
+        return Err(interrupted());
+    };
+    let send = async move |session: Session<'_>, acceptance| {
+        let token = Some(token.clone());
+        match (range, acceptance) {
+            (Some(range), acceptance) => session.erase_range(range, token, acceptance).await,
+            (None, acceptance) if area.all => session.erase_all(token, acceptance).await,
+            (None, None) => session.erase(FlashRegion::Main, token).await,
+            (None, Some(acceptance)) => {
+                session
+                    .erase_accepted(FlashRegion::Main, token, acceptance)
+                    .await
+            }
+        }
+    };
+    let send = &send;
+    let mut watching = Watching::new(
+        connected,
+        options,
+        out,
+        &status,
+        Method::FlashErase,
+        area.all,
+    );
     let leased = send_accepting(
         &mut watching,
         id,
         target,
-        confirm,
+        asked.confirm,
         json,
         out,
         end,
-        async move |session: Session<'_>| session.erase(FlashRegion::Main, Some(token)).await,
-        async move |session: Session<'_>, acceptance| {
-            session
-                .erase_accepted(FlashRegion::Main, Some(resend), acceptance)
-                .await
-        },
+        async move |session: Session<'_>| send(session, None).await,
+        async move |session: Session<'_>, acceptance| send(session, Some(acceptance)).await,
     )
     .await?;
     let Some(leased) = leased else {
-        return Ok(interrupted());
+        return Err(interrupted());
     };
-    finish("flash erase", &leased, out).await
+    finish(Method::FlashErase, &leased, out).await
+}
+
+/// Ask before an erase, None when a signal comes first
+///
+///   what: says what is erased
+async fn agreed(
+    confirm: Confirm,
+    what: &str,
+    question: &str,
+    out: &Out,
+    end: &mut EndSignal,
+) -> Result<Option<()>, Failure> {
+    // Write notice before prompt, prompt goes to stderr directly
+    out.drained().await;
+    end.before(confirm.ask(what, question)).await.transpose()
 }
 
 /// Image format from flag or file extension
@@ -235,6 +350,7 @@ fn target(status: &SessionStatus) -> Result<&str, Failure> {
 /// Lines before erase prompt, then token, both from session status
 pub(crate) fn erase_notice(status: &SessionStatus) -> Result<(Vec<String>, EraseToken), Failure> {
     let mut lines = vec![flash_line("erase main flash", status)?];
+    lines.extend(core_mismatch_line(status));
     let token = EraseToken::for_target(identity(status)?, FlashRegion::Main);
     if token.identity_unverified {
         lines.push(UNVERIFIED_LINE.to_owned());
@@ -242,8 +358,148 @@ pub(crate) fn erase_notice(status: &SessionStatus) -> Result<(Vec<String>, Erase
     Ok((lines, token))
 }
 
+/// Lines of a range erase, what it erases, then its token
+fn range_notice(
+    status: &SessionStatus,
+    range: FlashRange,
+) -> Result<(Vec<String>, String, EraseToken), Failure> {
+    let FlashRange { start, end } = range;
+    let mut lines = vec![flash_line("erase a flash range", status)?];
+    let token = EraseToken::for_range(identity(status)?, range);
+    if token.identity_unverified {
+        lines.push(UNVERIFIED_LINE.to_owned());
+    }
+    let what = format!(
+        "This erases the sectors that {start:#010x}..{end:#010x} touches, whole; \
+         bytes around the range in those sectors are erased too. It cannot be undone."
+    );
+    Ok((lines, what, token))
+}
+
+const SEQUENCE_LINE: &str = "The chip's own erase sequence runs: it may clear flash not listed, \
+     or leave a listed region as it was.";
+
+/// Command that asks for an erase of all flash
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EraseAsk {
+    /// `opi flash program --chip-erase`
+    ChipErase,
+    /// `opi flash erase --all`
+    EraseAll,
+}
+
+/// Lines of a full or chip erase, what it erases, then its token
+///
+/// The token repeats the regions named, so opi-hub erases no other list
+///
+/// A region not erasable may be OTP, have no algorithm or run on the
+/// host. Only OTP is said to stay, any other one can be cleared
+fn full_erase_notice(
+    status: &SessionStatus,
+    confirm: Confirm,
+    ask: EraseAsk,
+) -> Result<(Vec<String>, String, EraseToken), Failure> {
+    let regions = &status.erase_all_regions;
+    let token =
+        EraseToken::for_full_erase(identity(status)?, regions.clone(), status.erase_sequence);
+    let mut lines = Vec::new();
+    if token.identity_unverified {
+        lines.push(UNVERIFIED_LINE.to_owned());
+    }
+    let named = |kind: RegionKind| {
+        let of_kind = regions
+            .iter()
+            .filter(|region| RegionKind::of(region) == kind);
+        of_kind.map(region_text).collect::<Vec<_>>().join(", ")
+    };
+    let target = target(status)?;
+    let erasable = named(RegionKind::Erasable);
+    let mut what = match (ask, erasable.is_empty()) {
+        (EraseAsk::ChipErase, false) => {
+            format!("This chip erase of {target} can clear {erasable}; it cannot be undone.")
+        }
+        (EraseAsk::ChipErase, true) => format!("This chip erase of {target} cannot be undone."),
+        (EraseAsk::EraseAll, false) => {
+            format!("This erases all flash of {target}: {erasable}; it cannot be undone.")
+        }
+        (EraseAsk::EraseAll, true) => {
+            format!("This asks opi-hub to erase all flash of {target}; it cannot be undone.")
+        }
+    };
+    if status.erase_sequence {
+        what.push(' ');
+        what.push_str(SEQUENCE_LINE);
+    } else {
+        let others = named(RegionKind::Other);
+        if !others.is_empty() {
+            let also = if erasable.is_empty() { "" } else { " also" };
+            let line = format!(" It can{also} clear {others}.");
+            what.push_str(&line);
+        }
+        let otp = named(RegionKind::Otp);
+        if !otp.is_empty() {
+            let line = format!(" It does not clear {otp}.");
+            what.push_str(&line);
+        }
+    }
+    what.push(' ');
+    what.push_str(SETTINGS_LINE);
+    // With --yes no question names the regions, so a line does
+    if confirm.yes {
+        lines.push(what.clone());
+    }
+    Ok((lines, what, token))
+}
+
+/// What a full erase does to a region, as the question names it
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RegionKind {
+    /// Handed to the erase
+    Erasable,
+    /// One-time programmable, never cleared
+    Otp,
+    /// Not erasable, may still be cleared
+    Other,
+}
+
+impl RegionKind {
+    // OTP by its name, the same test as is_otp in the opi-hub worker
+    fn of(region: &EraseRegion) -> Self {
+        let otp = region
+            .name
+            .as_ref()
+            .is_some_and(|name| name.to_ascii_uppercase().contains("OTP"));
+        match (region.erasable, otp) {
+            (true, _) => Self::Erasable,
+            (false, true) => Self::Otp,
+            (false, false) => Self::Other,
+        }
+    }
+}
+
+fn region_text(region: &EraseRegion) -> String {
+    let range = format!("{:#010x}..{:#010x}", region.start, region.end);
+    match &region.name {
+        Some(name) => format!("{range} ({name})"),
+        None => range,
+    }
+}
+
+/// Said of every full erase, the region list does not tell which region holds settings
+const SETTINGS_LINE: &str = "This can also erase chip settings, such as boot or read protection.";
+
 const UNVERIFIED_LINE: &str =
     "Target identity is unverified; nothing confirms this is the chip named.";
+
+/// Hub's wire word when the chip's core is not the named one
+const CORE_MISMATCH: &str = "core_mismatch";
+
+/// The attach's core warning again before a flash, which still runs
+fn core_mismatch_line(status: &SessionStatus) -> Option<String> {
+    let warning = status.target.as_ref()?.identity_warning.as_ref()?;
+    let word = encoded_text(warning);
+    (word == CORE_MISMATCH).then(|| format!("identity warning: {word}"))
+}
 
 /// Send under the lease, then close the watch connection
 ///
@@ -310,7 +566,7 @@ async fn send_accepting_watched(
     }
     let what = user_file_what(target, &checks, detail.as_deref());
     let Some(()) = end
-        .before(accept_user_file(confirm, &what, out))
+        .before(accept_user_file(watching.kind, confirm, &what, out))
         .await
         .transpose()?
     else {
@@ -396,7 +652,7 @@ async fn flash_leased(
         }
     };
     if let Err(error) = &result
-        && let Some(failure) = unknown_outcome(error)
+        && let Some(failure) = unknown_outcome(watching.kind, error)
     {
         return Err(failure);
     }
@@ -428,10 +684,14 @@ impl<'a> Watching<'a> {
         out: &'a Out,
         status: &SessionStatus,
         kind: Method,
+        chip_erase: bool,
     ) -> Self {
-        let step = status
-            .flash_step_ms
-            .map(|step| Duration::from_millis(u64::from(step)));
+        let step = if chip_erase {
+            status.chip_erase_step_ms
+        } else {
+            status.flash_step_ms
+        }
+        .map(|step| Duration::from_millis(u64::from(step)));
         Self {
             connected,
             options,
@@ -607,15 +867,24 @@ async fn cut_end(
     watching: &mut Watching<'_>,
 ) -> Result<Option<lease::Leased<Result<FlashResult, ClientError>>>, Failure> {
     let Some(end) = after_cut(watching.watch.as_mut(), watching.bound).await else {
-        return Err(Failure::flash_unknown(INTERRUPTED_CUT));
+        return Err(interrupted_cut(watching.kind));
     };
-    let result = ended(&end)?;
-    if matches!(
-        result.outcome,
-        Lenient::Known(FlashOutcome::Programmed | FlashOutcome::Verified | FlashOutcome::Erased)
-    ) {
+    let result = ended(watching.kind, &end)?;
+    let cut_note = match result.outcome {
+        // A mismatch too: the warning it lost says the core or RAM changed
+        Lenient::Known(FlashOutcome::Verified | FlashOutcome::VerifyFailed)
+            if watching.kind == Method::FlashVerify =>
+        {
+            Some(VERIFIED_AFTER_CUT)
+        }
+        Lenient::Known(
+            FlashOutcome::Programmed | FlashOutcome::Verified | FlashOutcome::Erased,
+        ) => Some(COMPLETED_AFTER_CUT),
+        _ => None,
+    };
+    if let Some(text) = cut_note {
         let mut note = Batch::default();
-        note.note(COMPLETED_AFTER_CUT);
+        note.note(text);
         watching.out.send(note).await;
     }
     // No release, the close released
@@ -626,22 +895,27 @@ async fn cut_end(
 }
 
 /// Flash result or failure of an own end the watch read
-fn ended(end: &SessionOperationParams) -> Result<FlashResult, Failure> {
+fn ended(kind: Method, end: &SessionOperationParams) -> Result<FlashResult, Failure> {
     match &end.phase {
-        OperationPhase::Cancelled => Err(cancelled(end.error.as_ref())),
-        OperationPhase::Result => result_end(end),
+        OperationPhase::Cancelled => Err(cancelled(kind, end.error.as_ref())),
+        OperationPhase::Result => result_end(kind, end),
         OperationPhase::Issued | OperationPhase::Refused | OperationPhase::Unknown(_) => {
-            Err(Failure::flash_unknown(INTERRUPTED_CUT))
+            Err(interrupted_cut(kind))
         }
     }
 }
 
 /// Cancelled end, exit 10 unless its data leaves the target uncertain
-fn cancelled(data: Option<&RpcErrorData>) -> Failure {
+fn cancelled(kind: Method, data: Option<&RpcErrorData>) -> Failure {
     let stopped = |data: Option<&RpcErrorData>| {
         let mut failure = Failure::client(&ClientError::Hub {
             code: ErrorCode::OperationCancelled,
-            message: CANCELLED_CUT.to_owned(),
+            message: if kind == Method::FlashVerify {
+                VERIFY_CANCELLED_CUT
+            } else {
+                CANCELLED_CUT
+            }
+            .to_owned(),
             data: data.cloned().map(Box::new),
             raw_data: None,
         });
@@ -655,7 +929,7 @@ fn cancelled(data: Option<&RpcErrorData>) -> Failure {
         return failure;
     };
     if error_reading(Some(data)).1 {
-        return with_hub_data(Failure::flash_unknown(INTERRUPTED_CUT), data).uncertain();
+        return with_hub_data(interrupted_cut(kind), data).uncertain();
     }
     // Flag false: exit 10 whatever the action, a deadline stop says retry
     stopped(Some(data))
@@ -664,17 +938,18 @@ fn cancelled(data: Option<&RpcErrorData>) -> Failure {
 /// Result end as a flash result, or the failure with the hub data
 ///
 /// Known opi-hub code exits as its reply would, else exit 9
-fn result_end(end: &SessionOperationParams) -> Result<FlashResult, Failure> {
+fn result_end(kind: Method, end: &SessionOperationParams) -> Result<FlashResult, Failure> {
     if let Some(data) = &end.error {
         let reason = [data.code.as_deref(), data.detail.as_deref()]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
             .join(": ");
+        let failed = format!("the {} failed after the interrupt", noun(kind));
         let message = if reason.is_empty() {
-            EVENT_FAILED.to_owned()
+            failed
         } else {
-            format!("{EVENT_FAILED}: {reason}")
+            format!("{failed}: {reason}")
         };
         if let Some(code) = end
             .error_code
@@ -689,7 +964,7 @@ fn result_end(end: &SessionOperationParams) -> Result<FlashResult, Failure> {
             }));
         }
         let failure = if error_reading(Some(data)).1 {
-            with_hub_data(Failure::flash_unknown(&message), data).uncertain()
+            with_hub_data(unknown(kind, &message), data).uncertain()
         } else {
             with_hub_data(
                 Failure::own(Exit::Uncertain, OwnName::OutcomeUnknown, message),
@@ -711,7 +986,7 @@ fn result_end(end: &SessionOperationParams) -> Result<FlashResult, Failure> {
             bytes_written: summary.and_then(|summary| summary.bytes_written),
             warnings: Vec::new(),
         }),
-        _ => Err(Failure::flash_unknown(INTERRUPTED_CUT)),
+        _ => Err(interrupted_cut(kind)),
     }
 }
 
@@ -724,14 +999,47 @@ fn with_hub_data(mut failure: Failure, data: &RpcErrorData) -> Failure {
 const CANCELLED_CUT: &str = "the flash was cancelled before writing began; the target is unchanged";
 const COMPLETED_AFTER_CUT: &str = "Ctrl-C came after writing began and the flash completed; \
      a warning about bytes outside boot flash, if any, was not received";
-const EVENT_FAILED: &str = "the flash failed after the interrupt";
+const VERIFY_CANCELLED_CUT: &str =
+    "the verify was cancelled before it began; the target is unchanged";
+const VERIFIED_AFTER_CUT: &str = "Ctrl-C came after the verify began and it completed; \
+     a warning from opi-hub, if any, was not received";
+
+/// Word for the call in messages
+fn noun(kind: Method) -> &'static str {
+    if kind == Method::FlashVerify {
+        "verify"
+    } else {
+        "flash"
+    }
+}
+
+/// Exit 9 flagged failure, the next step by the method
+fn unknown(kind: Method, cut: &str) -> Failure {
+    if kind == Method::FlashVerify {
+        Failure::verify_unknown(cut)
+    } else {
+        Failure::flash_unknown(cut)
+    }
+}
+
+/// Exit 9 flagged failure of a cut whose end is not known
+fn interrupted_cut(kind: Method) -> Failure {
+    unknown(
+        kind,
+        &format!(
+            "the {} was interrupted after its request was sent",
+            noun(kind)
+        ),
+    )
+}
 
 /// Exit 9 flagged failure of a flash call whose outcome is unknown
-fn unknown_outcome(error: &ClientError) -> Option<Failure> {
+fn unknown_outcome(kind: Method, error: &ClientError) -> Option<Failure> {
     if matches!(error, ClientError::Timeout) {
-        Some(Failure::flash_unknown(&format!(
-            "opi-cli stopped waiting for the flash: {error}"
-        )))
+        Some(unknown(
+            kind,
+            &format!("opi-cli stopped waiting for the {}: {error}", noun(kind)),
+        ))
     } else if output::connection_lost(error) {
         Some(Failure::changing(error))
     } else {
@@ -739,22 +1047,26 @@ fn unknown_outcome(error: &ClientError) -> Option<Failure> {
     }
 }
 
-/// Final document of a flash a signal ended before its request
-pub(crate) fn interrupted() -> Rendered {
-    Rendered {
-        json: serde_json::json!({"ended": Ended::Interrupted.name()}),
-        human: "flash interrupted: nothing was flashed\n".to_owned(),
-    }
+/// Flash a signal ended before its request (exit 10)
+pub(crate) fn interrupted() -> Failure {
+    Failure::own(
+        Exit::Cancelled,
+        OwnName::Interrupted,
+        "flash interrupted: nothing was flashed".to_owned(),
+    )
 }
 
 /// Exit 9 flagged at the second signal, the flash outcome unknown
 ///
 /// The lines go to stderr only, the writer may hold stdout
 /// Exit waits on them at most `SECOND_SIGNAL_WRITE`, stderr may stall
-pub(crate) async fn exit_on_second(mut signal: EndSignal) {
+pub(crate) async fn exit_on_second(mut signal: EndSignal, kind: Method) {
     signal.recv().await;
     signal.recv().await;
-    let failure = Failure::flash_unknown(SECOND_SIGNAL_CUT);
+    let failure = unknown(
+        kind,
+        &format!("a second signal ended opi-cli during the {}", noun(kind)),
+    );
     let mut lines = Vec::new();
     let exit = output::print(false, Err(failure), &mut std::io::sink(), &mut lines);
     let (written, wait) = std::sync::mpsc::channel();
@@ -770,9 +1082,6 @@ pub(crate) async fn exit_on_second(mut signal: EndSignal) {
 
 /// Longest wait on the second-signal lines before the exit
 const SECOND_SIGNAL_WRITE: Duration = Duration::from_millis(100);
-
-const INTERRUPTED_CUT: &str = "the flash was interrupted after its request was sent";
-const SECOND_SIGNAL_CUT: &str = "a second signal ended opi-cli during the flash";
 
 /// Refused checks and detail of a refusal user may accept, else None
 pub(crate) fn user_file_refusal(
@@ -801,16 +1110,28 @@ pub(crate) fn user_file_what(
 
 pub(crate) const USER_FILE_QUESTION: &str =
     "Flash anyway? Only the debug engine and the readback check this write. [y/N] ";
+const VERIFY_FILE_QUESTION: &str =
+    "Verify anyway? The answer may be wrong if the target file does not fit this chip. [y/N] ";
 
 /// Yes prints the message, else ask, or fail with no terminal
-async fn accept_user_file(confirm: Confirm, what: &str, out: &Out) -> Result<(), Failure> {
+async fn accept_user_file(
+    kind: Method,
+    confirm: Confirm,
+    what: &str,
+    out: &Out,
+) -> Result<(), Failure> {
     if confirm.decision() == Decision::Go {
         out.send(said(&[what.to_owned()])).await;
         return Ok(());
     }
     // Write flash line before prompt, prompt goes to stderr directly
     out.drained().await;
-    confirm.ask(what, USER_FILE_QUESTION).await
+    let question = if kind == Method::FlashVerify {
+        VERIFY_FILE_QUESTION
+    } else {
+        USER_FILE_QUESTION
+    };
+    confirm.ask(what, question).await
 }
 
 /// Flash line with file, chip, probe and serial from session status
@@ -918,7 +1239,7 @@ impl Hold {
 
 /// opi-hub result as sent, verify failure exits 8, unknown outcome 9
 async fn finish(
-    name: &str,
+    kind: Method,
     leased: &lease::Leased<FlashResult>,
     out: &Out,
 ) -> Result<Rendered, Failure> {
@@ -930,13 +1251,18 @@ async fn finish(
     let result = &leased.result;
     let json = Failure::encode(result)?;
     let rendered = match &result.outcome {
-        Lenient::Known(FlashOutcome::VerifyFailed) => Err(Failure::flash_outcome(json)),
+        Lenient::Known(FlashOutcome::VerifyFailed) => Err(if kind == Method::FlashVerify {
+            Failure::flash_differs(json)
+        } else {
+            Failure::flash_outcome(json)
+        }),
         Lenient::Unknown(word) => Err(Failure::flash_outcome_unknown(word, json)),
         Lenient::Known(
             FlashOutcome::Programmed | FlashOutcome::Verified | FlashOutcome::Erased,
         ) => Ok(Rendered {
             human: format!(
-                "{name}: {} (operation {}{})\n",
+                "{}: {} (operation {}{})\n",
+                kind.name().replace('.', " "),
                 text(&json["outcome"]),
                 result.operation_id,
                 result

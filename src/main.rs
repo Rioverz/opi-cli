@@ -84,7 +84,7 @@ fn main() -> ExitCode {
     }
     let out = writer.handle();
     let exit = runtime.block_on(async move {
-        let exit = opi_cli::run(cli, &environment, &out).await;
+        let exit = Box::pin(opi_cli::run(cli, &environment, &out)).await;
         // Drop last handle first, else finish waits for ever
         drop(out);
         // Joined off the runtime so a second signal still exits

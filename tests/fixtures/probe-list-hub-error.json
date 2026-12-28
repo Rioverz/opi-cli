@@ -5,9 +5,10 @@
     "data": {
       "action": "fix_setup",
       "code": "driver",
+      "detail": "permission denied",
       "target_state_uncertain": false
     },
-    "detail": null,
+    "detail": "permission denied",
     "message": "probe backend or driver failure: permission denied",
     "name": "transport_loss",
     "origin": null,

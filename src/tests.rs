@@ -1245,6 +1245,23 @@ fn session_capabilities_notes_only_the_fields_the_hub_cannot_make_true_today() {
     );
 }
 
+/// A breakpoint count the hub could not read is not shown as 0
+#[test]
+fn session_capabilities_says_when_the_breakpoint_count_was_not_reported() {
+    let capabilities: opi_protocol::Capabilities = serde_json::from_value(serde_json::json!({
+        "debug": true, "flash": true, "hardware_breakpoints": true, "software_breakpoints": false,
+        "watchpoints": false, "trace": false, "swd": true, "jtag": false, "attach_under_reset": false,
+        "hardware_breakpoint_count": null, "max_memory_block_bytes": 1024
+    }))
+    .unwrap();
+    let id = format!("sess-{:032x}", 7).parse().unwrap();
+    let text = crate::session::capabilities_text(id, &capabilities);
+    assert!(
+        text.contains("  hardware breakpoint count: not reported\n"),
+        "{text}"
+    );
+}
+
 /// The wire in use, never read as what the probe can do
 #[test]
 fn session_capabilities_names_the_transport_in_use_on_one_line() {
@@ -1276,10 +1293,10 @@ fn probe(selector: &str, serial: &str, kind: &str) -> opi_protocol::ProbeIdentit
         "selector": selector,
         "serial": serial,
         "firmware_version": null,
-        "board_revision": null,
         "kind": kind,
-        "connection_state": "connected",
-        "target_voltage_mv": null,
+        "session_id": null,
+        "attaching": false,
+        "access": "allowed",
     }))
     .unwrap()
 }
@@ -1619,8 +1636,7 @@ fn scripted_session() -> serde_json::Value {
         "gdb_port_fallback": false,
         "target": {"probe_rs_target": "STM32F072RB", "transport": "swd",
                    "provenance": "builtin", "identity_confidence": "explicit"},
-        "probe": {"selector": "scripted-probe", "serial": "SCRIPTED", "kind": "cmsis_dap",
-                  "connection_state": "in_use"},
+        "probe": {"selector": "scripted-probe", "serial": "SCRIPTED", "kind": "cmsis_dap"},
     })
 }
 
@@ -2277,20 +2293,31 @@ fn the_target_table_pads_each_column_to_its_widest_cell() {
 }
 
 #[test]
-fn the_probe_table_pads_each_column_to_its_widest_cell() {
+fn the_probe_table_shows_who_holds_a_probe_and_notes_only_a_denied_one() {
+    let probe = |selector: &str,
+                 serial: Option<&str>,
+                 session: Option<&str>,
+                 attaching: bool,
+                 access: &str| {
+        serde_json::json!({"selector": selector, "serial": serial, "firmware_version": null,
+            "kind": "cmsis_dap", "session_id": session, "attaching": attaching, "access": access})
+    };
+    let session = "sess-00000000000000000000000000000007";
     let json = serde_json::json!({"probes": [
-        {"board_revision": null, "connection_state": "available", "firmware_version": "scripted",
-            "kind": "cmsis_dap", "selector": "scripted-probe", "serial": "SCRIPTED",
-            "target_voltage_mv": 3300},
-        {"board_revision": null, "connection_state": "in_use", "firmware_version": null,
-            "kind": "jlink", "selector": "jlink-a", "serial": null, "target_voltage_mv": null},
+        probe("scripted-probe", Some("SCRIPTED"), Some(session), false, "allowed"),
+        probe("dap-a", None, None, true, "allowed"),
+        probe("dap-b", None, None, false, "denied"),
+        probe("dap-c", None, None, false, "not_checked"),
     ]});
     let list: opi_protocol::ProbeListResult = serde_json::from_value(json.clone()).unwrap();
     assert_eq!(
         crate::probe::human(&list, &json),
-        "SELECTOR        KIND       SERIAL    STATE\n\
-         scripted-probe  cmsis_dap  SCRIPTED  available\n\
-         jlink-a         jlink      -         in_use\n"
+        "SELECTOR        KIND       SERIAL    SESSION\n\
+         scripted-probe  cmsis_dap  SCRIPTED  sess-00000000000000000000000000000007\n\
+         dap-a           cmsis_dap  -         attaching\n\
+         dap-b           cmsis_dap  -         -\n\
+         dap-c           cmsis_dap  -         -\n\
+         dap-b: no access: see opi doctor\n"
     );
 }
 
@@ -2800,7 +2827,7 @@ fn rtt_entry(lines: &[String]) -> crate::RttRepliesRead {
 
 /// Settings line of the RTT fuzz entry
 fn rtt_settings(json_lines: bool, from: &str) -> String {
-    format!(r#"{{"json_lines": {json_lines}, "from": {from}, "epoch": 1, "channel": 0}}"#)
+    format!(r#"{{"json_lines": {json_lines}, "from": {from}, "channel": 0}}"#)
 }
 
 #[test]

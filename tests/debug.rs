@@ -415,6 +415,21 @@ mod wait_halted {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_state_that_was_not_read_keeps_the_wait_until_the_halt() {
+        assert_ends_halted(async || {
+            let later = [
+                upon("session.status"),
+                changed(2, "unknown"),
+                changed(3, "halted"),
+            ];
+            hub(&[answer(&status("unknown"))], &[watched(&later)])
+                .await
+                .0
+        })
+        .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_halt_between_subscribe_and_status_read_is_still_seen() {
         // The halt notice goes out before the running reply of the status read
         assert_ends_halted(async || {

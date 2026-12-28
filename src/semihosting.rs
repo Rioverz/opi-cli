@@ -108,6 +108,10 @@ pub(crate) async fn run(
     {
         reading.drain(limits).await;
     }
+    if let (Ok(Finished::Ended(Ended::StdoutClosed)), Some(failure)) = (&finished, out.unwritable())
+    {
+        return Err(failure);
+    }
     let tally = reading.tally;
     let mut batch = Batch::default();
     let outcome = match finished? {

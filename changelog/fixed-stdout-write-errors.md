@@ -1,0 +1,1 @@
+When stdout cannot be written, for example because the disk behind a redirect is full, `opi rtt` and `opi semihosting` now end with an error and exit 2. They used to end as if the reader had left, `opi rtt` with exit 0, and `opi semihosting` with exit 9 when the firmware had not exited yet. A run that failed for another reason keeps its own exit code and prints the error too.

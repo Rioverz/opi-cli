@@ -48,5 +48,8 @@ arm-none-eabi-gdb app.elf -ex "$(opi gdb)"
   because the core is not halted; if the reset never ran, the core is still halted where the flash left it. Either way
   run `monitor reset halt` or reconnect. A reset that fails before the write fails the `load` with `E05`: nothing is
   programmed, but sectors the load already erased stay erased.
+- **Monitor commands:** the hub serves `monitor reset`, `monitor reset halt`, `monitor halt`,
+  `monitor accept-user-file [check]` and `monitor load-warnings`. After `monitor halt` or `monitor reset halt` GDB is
+  not told the chip moved, so the registers and frame it shows stay stale until `maintenance flush register-cache`.
 - **Memory map:** the hub sends GDB the target's RAM and flash, and lists the other addresses as RAM, so GDB reads a peripheral address such as `0x5C001000` or the Cortex-M system area with its defaults.
 - **`--json`:** the session's status, with the GDB port's address in `gdb_address`.

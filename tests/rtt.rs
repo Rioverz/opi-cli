@@ -76,6 +76,7 @@ async fn filled(client: &Client, id: SessionId, next: u64) {
             max_bytes: RttReadLimit::new(1024).unwrap(),
             wait_ms: RttWaitMs::new(200).unwrap(),
             idle_ms: None,
+            raw: false,
         };
         if client.call::<RttRead>(params).await.unwrap().next >= next {
             return;
@@ -530,6 +531,7 @@ async fn a_partial_line_is_printed_as_a_line_before_the_final_document() {
             max_bytes: RttReadLimit::new(1024).unwrap(),
             wait_ms: RttWaitMs::new(200).unwrap(),
             idle_ms: None,
+            raw: false,
         };
         let reply = observer.call::<RttRead>(params).await.unwrap();
         if reply.text.ends_with("abc") {
@@ -960,6 +962,7 @@ async fn ring_next(client: &Client, id: SessionId) -> u64 {
         max_bytes: RttReadLimit::new(1).unwrap(),
         wait_ms: RttWaitMs::new(0).unwrap(),
         idle_ms: None,
+        raw: false,
     };
     client.call::<RttRead>(params).await.unwrap().next
 }
@@ -1145,6 +1148,30 @@ async fn a_reader_closing_stdout_ends_the_run_stdout_closed() {
     assert!(stderr.contains("rtt ended: stdout_closed"), "{stderr}");
     assert!(!stderr.contains("panicked"), "{stderr}");
     hub.shutdown().await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stdout_that_cannot_be_written_is_no_reader_that_left() {
+    let log_dir = temp_dir();
+    let (hub, url) = flood_hub(&log_dir.path().join("commands.log")).await;
+    let id = unowned_session(&url, TARGET, None, false).await.to_string();
+    let words = ["--hub", &url, "rtt", "--session", &id, "--from", "oldest"];
+    assert_eq!(common::told_on_a_full_disk(&words).await, Some(2));
+    assert_eq!(common::exit_with_both_streams_full(&words).await, Some(2));
+    hub.shutdown().await;
+}
+
+/// The end document is the only write; a run that failed keeps its exit
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_end_document_that_cannot_be_written_is_told() {
+    for (until, exit) in [(&[][..], 2), (&["--until", "PASS"], 7)] {
+        let url = scripted_hub(true, reads([unanswered()])).await;
+        let words = ["--json", "--hub", &url, "rtt", "--timeout", SHORT_LIMIT];
+        let words = [&words[..], &OLDEST[1..], until].concat();
+        assert_eq!(common::told_on_a_full_disk(&words).await, Some(exit));
+    }
 }
 
 /// A read cut by a hub stop ends the run ok, with cause, no release
@@ -1406,6 +1433,116 @@ async fn an_unknown_stop_word_still_prints_the_text() {
         "rtt ended: session_closed (next 7)\n",
         "{output:?}"
     );
+}
+
+/// Read answer with the bytes given in base64, its text as opi-hub makes it
+fn raw_reply(data: &str, text: &str, next: u64, lost: u64, epoch: u64) -> Value {
+    json!({"result": {"text": text, "next": next, "lost": lost, "epoch": epoch,
+        "stopped": "idle", "attached": true, "data": data}})
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn raw_writes_the_bytes_unchanged_and_everything_else_to_stderr() {
+    // One character cut by the end of the first read
+    let script = reads([
+        raw_reply("AAr/4oI=", "\0\n\u{fffd}", 5, 0, 1),
+        raw_reply("rA0A", "\u{fffd}\r\0", 11, 3, 1),
+        raw_reply("/w==", "\u{fffd}", 1, 0, 2),
+        session_detached(),
+    ]);
+    let (url, requests) = recording_hub(true, script).await;
+    let output = opi_at(&url, &[&["rtt", "--raw"][..], &OLDEST[1..]].concat()).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(output.stdout, b"\x00\x0a\xff\xe2\x82\xac\x0d\x00\xff");
+    assert_eq!(
+        stderr(&output),
+        "opi: note: 3 bytes lost on RTT channel 0\n\
+         opi: note: RTT reading started again (epoch 2)\n\
+         rtt ended: session_closed (next 1)\n"
+    );
+    let asked = params_of(&requests, "rtt.read");
+    assert_eq!(asked.len(), 4, "{asked:?}");
+    assert!(asked.iter().all(|read| read["raw"] == true), "{asked:?}");
+}
+
+/// The same channel twice is one channel, a time limit cuts no bytes
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn raw_reads_a_repeated_channel_once_and_ends_at_its_timeout() {
+    let answers = vec![raw_reply("AP8=", "\0\u{fffd}", 2, 0, 1), unanswered()];
+    let words = ["--raw", "--channel", "0", "--channel", "0"];
+    let words = [&words[..], &["--timeout", SHORT_LIMIT]].concat();
+    let output = bounded_run(answers, false, &words).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(output.stdout, b"\x00\xff");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn raw_prints_the_bytes_opi_hub_kept() {
+    let (hub, url) = rtt_hub().await;
+    let id = unowned_session(&url, TARGET, None, false).await.to_string();
+    // The scripted target echoes down channel 0 on up channel 1
+    let words = ["--raw", "--channel", "1", "--input", "--down-channel", "0"];
+    let mut run = Run::with_stdin(&url, &[&["--session", &id][..], &words].concat());
+    let bytes = b"\x00\xff\xe2\x82\xac\r\x80end\n";
+    run.write(bytes);
+    run.until("end\n");
+    let ended = run.interrupt(LINE_BOUND).await;
+    assert_eq!(ended.code, Some(0), "{}", ended.stderr);
+    assert_eq!(run.out, bytes);
+    hub.shutdown().await;
+}
+
+/// An older opi-hub refuses a member it does not know
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_without_raw_does_not_name_it() {
+    let (url, requests) = recording_hub(true, text_then(session_detached())).await;
+    let output = opi_at(&url, &[&["rtt"][..], &OLDEST[1..]].concat()).await;
+    assert_eq!(stdout(&output), "tick 0\n", "{output:?}");
+    let asked = params_of(&requests, "rtt.read");
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(
+        asked.iter().all(|read| read.get("raw").is_none()),
+        "{asked:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn raw_with_a_flag_that_would_change_the_bytes_is_refused_before_any_hub_contact() {
+    let json = "--raw writes bytes, so it cannot be used with --json";
+    let several = "--raw reads one channel, so give one --channel";
+    let (url, requests) = recording_hub(true, text_then(session_detached())).await;
+    for (words, told) in [
+        (&["--json", "rtt", "--raw"][..], json),
+        (&["rtt", "--raw", "--json"], json),
+        (
+            &["rtt", "--raw", "--channel", "0", "--channel", "1"],
+            several,
+        ),
+        (&["rtt", "--raw", "--until", "PASS"], "--until"),
+        (&["rtt", "--raw", "--list"], "--list"),
+    ] {
+        let output = opi_at(&url, words).await;
+        assert_eq!(code(&output), Some(2), "{words:?}: {output:?}");
+        if told == json {
+            let last = json_lines(&stdout(&output)).pop().unwrap();
+            assert_eq!(last["error"]["name"], "usage", "{last}");
+            assert_eq!(last["error"]["message"], told);
+        } else {
+            assert!(stderr(&output).contains(told), "{words:?}: {output:?}");
+        }
+    }
+    assert!(methods(&requests).is_empty(), "{:?}", methods(&requests));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_raw_answer_without_the_bytes_ends_the_run_and_prints_no_text() {
+    let (url, requests) = recording_hub(true, text_then(session_detached())).await;
+    let output = opi_at(&url, &[&["rtt", "--raw"][..], &OLDEST[1..]].concat()).await;
+    assert_eq!(code(&output), Some(1), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let told = "opi-hub answered a raw RTT read without the bytes";
+    assert!(stderr(&output).contains(told), "{output:?}");
+    assert_eq!(params_of(&requests, "rtt.read").len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1982,6 +2119,64 @@ async fn second_epoch_run(answers: Vec<Value>) -> Output {
     let args = [&["--json", "rtt"], &OLDEST[1..]].concat();
     let words = ["--until", "PASS", "--timeout", SHORT_LIMIT];
     opi_at(&url, &[&args[..], &words].concat()).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_a_newer_epoch_than_the_first_text_says_that_reading_started_again() {
+    const NOTE: &str = "RTT reading started again (epoch 2)";
+    let older = rtt_text_at(1, 0, "old\n", 4);
+    let newer = rtt_text_at(2, 0, "new\n", 8);
+    // A quiet target answers in the new epoch before it has text
+    let quiet = rtt_text_at(2, 0, "", 4);
+    for (texts, shown) in [
+        (vec![older.clone()], &["old"][..]),
+        (
+            vec![older.clone(), newer.clone(), newer.clone()],
+            &["old", "note", "new", "new"],
+        ),
+        (
+            vec![older.clone(), quiet.clone(), newer],
+            &["old", "note", "new"],
+        ),
+        (vec![older, quiet], &["old", "note"]),
+    ] {
+        let notes = shown.iter().filter(|item| **item == "note").count();
+        for json in [false, true] {
+            let mut script = vec![(
+                "rtt.subscribe",
+                json!({"result": {"channel": 0, "channels": [], "epoch": 2}}),
+            )];
+            script.extend(texts.iter().map(|text| ("rtt.read", text.clone())));
+            script.push(("rtt.read", session_detached()));
+            let url = scripted_hub(true, script).await;
+            let words = [&["rtt"], &OLDEST[usize::from(!json)..]].concat();
+            let output = opi_at(&url, &words).await;
+            let (out, said) = (stdout(&output), stderr(&output));
+            if json {
+                let lines = json_lines(&out);
+                let printed: Vec<&str> = lines
+                    .iter()
+                    .filter_map(|line| {
+                        if line["epoch"].is_null() {
+                            line["text"].as_str()
+                        } else {
+                            Some("note")
+                        }
+                    })
+                    .collect();
+                assert_eq!(printed, shown, "{out}");
+            } else {
+                let printed: String = shown
+                    .iter()
+                    .filter(|item| **item != "note")
+                    .flat_map(|item| [*item, "\n"])
+                    .collect();
+                assert_eq!(out, printed, "{said}");
+                assert_eq!(said.matches(NOTE).count(), notes, "{said}");
+                assert_eq!(said.contains("epoch"), notes > 0, "{said}");
+            }
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
