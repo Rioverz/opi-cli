@@ -26,6 +26,7 @@ pub(crate) mod access;
 mod dial;
 #[path = "../tests/common/golden.rs"]
 mod golden;
+mod skill;
 
 use golden::golden;
 
