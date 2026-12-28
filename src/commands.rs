@@ -628,6 +628,12 @@ pub enum WpVerb {
         /// Which accesses stop the core
         #[arg(long, value_enum)]
         access: Access,
+        #[arg(
+            long,
+            help = "Bytes to watch: 1, 2, 4 or a larger power of two the chip allows; the address \
+                    must be a multiple of it [default: 4]"
+        )]
+        len: Option<u32>,
     },
     /// Clear a watchpoint
     Clear {
