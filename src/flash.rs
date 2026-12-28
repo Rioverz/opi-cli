@@ -54,10 +54,14 @@ pub async fn program(
         ));
     }
     let image = std::fs::read(asked.file).map_err(|error| {
-        Failure::usage(&format!(
-            "cannot read {}: {error}; nothing was sent",
-            asked.file.display()
-        ))
+        Failure::own(
+            Exit::Usage,
+            OwnName::UnreadableFile,
+            format!(
+                "cannot read {}: {error}; nothing was sent",
+                asked.file.display()
+            ),
+        )
     })?;
     let Some((id, status)) = picked(client, asked.session, end).await? else {
         return Ok(interrupted());
