@@ -214,12 +214,8 @@ async fn an_available_probe_exits_0_ready_with_the_whole_document() {
         "{found}"
     );
     assert_eq!(doctor["findings"][0]["kind"], "ok", "{found}");
-    assert!(
-        doctor["next"]
-            .as_str()
-            .is_some_and(|next| next.starts_with("opi session attach")),
-        "{found}"
-    );
+    // The only probe needs no --probe
+    assert_eq!(doctor["next"], "opi session attach", "{found}");
 
     let output = opi_at(&url, &["doctor"]).await;
     assert_eq!(code(&output), Some(0), "{output:?}");
