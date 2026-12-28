@@ -7,6 +7,9 @@ you did not expect.
 ## Contents
 
 - [opi rtt](#opi-rtt)
+- [Several channels](#several-channels)
+- [List the channels](#list-the-channels)
+- [Stop at a text or after a time](#stop-at-a-text-or-after-a-time)
 - [Sending input](#sending-input)
 - [opi flash](#opi-flash)
 - [Ctrl-C during a flash](#ctrl-c-during-a-flash)
@@ -25,7 +28,7 @@ the target's RTT attached again, opi-hub waiting for the control block) and the 
 
 | Option | Meaning |
 |---|---|
-| `--channel <n>` | The up channel to read. Default 0. |
+| `--channel <n>` | The up channel to read. Default 0. Give it again to read [several channels](#several-channels). |
 | `--from latest` | Start with what comes next. The default. |
 | `--from oldest` | Start with what the hub kept. It can hold text from before a flash or reset. The note that the target's RTT attached again marks where the new run starts. |
 | `--from <offset>` | Start at that byte. |
@@ -44,9 +47,11 @@ symbol-table order, as the hub's debug engine does.
 | What happens | Exit |
 |---|---|
 | Ctrl-C (Ctrl-Break on Windows) or SIGTERM, from its start on. With `--input`, control is released first. The end is `"ended": "interrupted"`, and the stderr line starts `rtt ended: interrupted`. Stopping it with the `timeout` command ends this way too: opi exits 0, `timeout` itself returns 124 | 0 |
+| `--until <text>` was seen and its line printed (`"ended": "text_found"`) | 0 |
+| `--timeout <seconds>` passed (`"ended": "timeout"`) | 0, or 7 with `--until` when its text was not seen |
 | The reader closes stdout (`stdout_closed`; on Linux, at once for a pipe) | 0 |
-| The session closes, or is detached by a probe loss (`"ended": "session_closed"`) | 0 |
-| The hub stops (`"ended": "hub_stopped"` with a `cause` member, and `opi: note: opi-hub stopped: <cause>` on stderr) | 0 |
+| The session closes, is detached by a probe loss, or is closed by a normal stop of opi-hub (`"ended": "session_closed"`) | 0, or 9 with `--until` when its text was not seen |
+| The hub stops before it closes the session (`"ended": "hub_stopped"` with a `cause` member, and `opi: note: opi-hub stopped: <cause>` on stderr) | 0, or 3 with `--until` when its text was not seen |
 | The connection is lost (it closed, or the hub answered nothing for 60 s), or read calls wait 60 s in all with no answer (`connection_closed`) | 3 |
 
 A read the hub does not answer in time is sent again from the same byte, with a note on stderr. The 60 s of waiting
@@ -61,9 +66,86 @@ With `--json`, each complete line is a JSON Line `{"channel", "offset", "text"}`
 bytes and a new epoch are lines of their own. The final document is `{"ended", "next", "lost"}`, plus `cause` at a hub
 stop. `next` is null when the run ends before any read answered, and the end line then has no `next`.
 
+With `--until` the final document also has `"until": {"text", "found"}`, and with `--until` or `--timeout` it has
+`"timed_out"`. When the run fails because the text was not seen, the document is the error's `data`.
+
+## Several channels
+
+```console
+opi rtt --channel 0 --channel 1
+```
+
+One run can read several up channels. Each line then starts with its channel's number and name:
+
+```text
+[0 Terminal] boot ok
+[1 Sensor] 21.5
+```
+
+A line is printed when it ends, so a prompt with no line end shows only when the run ends, bytes are lost or the
+target's RTT is attached again. The JSON Lines keep their shape, as they already name the channel. In the final document
+`next` is null, `lost` is the sum, and `"channels"` lists `{"channel", "next", "lost"}` for each channel. `--from` with a
+byte offset uses that offset on every channel. `--until` stops at its text on any of the channels.
+
+If the target does not have one of the channels, the run ends with the hub's refusal (`rtt_channel_missing`, exit 5)
+before it prints any text.
+
+## List the channels
+
+```console
+opi rtt --list
+```
+
+```text
+Up channels:
+  0: Terminal (buffer size 1024, mode skip)
+Down channels:
+  0: Terminal (buffer size 16)
+```
+
+`--list` prints the target's RTT channels and exits. The mode says what the firmware does when an up channel's buffer is
+full: `skip` drops the whole write, `trim` writes what fits and `block` waits for the host to read. A hub that does not
+report the down channels gives `not reported by this opi-hub`, or `"down_channels": null` with `--json`.
+
+The hub finds the control block by subscribing to channel 0, or to the first `--channel`. If the target does not have
+that channel, the list is refused with `rtt_channel_missing` (exit 5): give a `--channel` it has. `--list` does not work
+with `--input`, `--from`, `--until` or `--timeout`. With no other reader, `--list` starts and ends a reading of its own:
+text read meanwhile counts as older text for a later `--until`.
+
+## Stop at a text or after a time
+
+A CI job can wait for a text the firmware prints and use the exit code:
+
+```console
+opi session attach --target STM32F072RB
+opi flash program app.elf
+opi rtt --elf app.elf --from oldest --until "TESTS PASSED" --timeout 30
+opi session detach
+```
+
+`--until <text>` stops the run after the line that holds the text (exit 0). The text is plain, 1 to 256 bytes, and is
+found across reads, but not across lost bytes or a new attach of the target's RTT. If the firmware does not end that
+line, the run stops at the first read that brings no more text.
+
+A run that ends before the text was seen never exits 0, unless you stop it with Ctrl-C or the reader closes stdout. It
+exits 7 when the time is up, 9 when the session closed (a lost probe closes it, and so does a normal stop of opi-hub),
+and 3 when opi-hub stopped before it could close the session, or the connection was lost.
+
+`--timeout <seconds>` stops the run after that time, whole or decimal, counted from when opi is connected to the hub.
+With `--until` and the text not seen, the run exits 7 (`timeout`). Without `--until` it exits 0.
+
+Only text the run reads is searched, so `--from` matters:
+
+- `--from latest`, the default, does not see a line the firmware printed before the run started.
+- `--from oldest` also searches what the hub kept since the target's RTT was last attached. Older text is printed but
+  not searched, so the text of an earlier run does not count.
+
+Neither option works with `--input`.
+
 ## Sending input
 
-`--input` also sends stdin, as bytes, to the down channel (`--down-channel`, default `--channel`). It takes control of
+`--input` also sends stdin, as bytes, to the down channel (`--down-channel`, default `--channel`). With several
+`--channel` it needs `--down-channel` (exit 2 without it). It takes control of
 the session for the run (exit 6 if another client holds it) and releases it when stdin ends. Reading goes on.
 
 A failed write stops the input, not the run. These cases stop it:

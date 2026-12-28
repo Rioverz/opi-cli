@@ -175,6 +175,20 @@
       "schema": "string"
     }
   },
+  "opi debug wait-halted": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "run_state": "string",
+        "session_id": "string",
+        "stop_reason": "string"
+      },
+      "schema": "string"
+    }
+  },
   "opi diagnostics create": {
     "cases": [
       "one saved session file"

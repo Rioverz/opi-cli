@@ -204,6 +204,12 @@ async fn every_command_path_prints_the_result_shape_of_the_golden() {
     golden(RESULTS, &results.text());
 }
 
+/// Halt wait on a core that halts well within its bound
+const WAIT_HALTED: &[&str] = &["debug", "wait-halted", "--timeout-ms", "10000"];
+
+const STOP_REASON: &[&str] = &["debug", "stop-reason"];
+const RESET_HALT: &[&str] = &["debug", "reset-halt"];
+
 /// One scripted session: each command, then a watch and stop
 async fn on_one_scripted_session(results: &mut Results, dir: &Path) {
     let image = image(dir);
@@ -256,11 +262,8 @@ async fn on_one_scripted_session(results: &mut Results, dir: &Path) {
             &["session", "capabilities"][..],
         ),
         ("opi debug halt", on_session, &["debug", "halt"][..]),
-        (
-            "opi debug stop-reason",
-            on_session,
-            &["debug", "stop-reason"][..],
-        ),
+        ("opi debug stop-reason", on_session, STOP_REASON),
+        ("opi debug wait-halted", on_session, WAIT_HALTED),
         ("opi debug step", on_session, &["debug", "step"][..]),
         ("opi stack", on_session, &["stack", "--elf", elf][..]),
         ("opi reg list", on_session, &["reg", "list"][..]),
@@ -286,11 +289,7 @@ async fn on_one_scripted_session(results: &mut Results, dir: &Path) {
             on_session,
             &["flash", "erase", "--yes"][..],
         ),
-        (
-            "opi debug reset-halt",
-            on_session,
-            &["debug", "reset-halt"][..],
-        ),
+        ("opi debug reset-halt", on_session, RESET_HALT),
         ("opi debug reset", on_session, &["debug", "reset"][..]),
         ("opi debug run", on_session, &["debug", "run"][..]),
         ("opi gdb", on_session, &["gdb"][..]),
@@ -300,8 +299,7 @@ async fn on_one_scripted_session(results: &mut Results, dir: &Path) {
             &["hub", "start"][..],
         ),
     ] {
-        let mut args = vec!["--json"];
-        args.extend_from_slice(words);
+        let args = [&["--json"][..], words].concat();
         results.record(path, case, &opi_at(&url, &args).await);
     }
     watch_then_stop(results, scripted).await;
@@ -1067,6 +1065,11 @@ fn unreached(failures: &mut Failures) {
         Some("a_hub_that_answers_stop_and_stays_is_still_running_after_the_stop_wait"),
     );
     failures.unreached(
+        "not_halted",
+        "needs a core that is locked up or detached; the scripted worker keeps its core halted or running",
+        Some("a_core_that_cannot_halt_exits_5_not_halted_with_its_state"),
+    );
+    failures.unreached(
         "not_confirmed",
         "needs a terminal to answer no; test runs have none",
         None,
@@ -1134,14 +1137,19 @@ fn listed_error_names() -> BTreeSet<String> {
     let start = page
         .find("one of these names:")
         .expect("the own failure list in docs/errors.md");
-    let mut names = BTreeSet::new();
+    let mut items: Vec<String> = Vec::new();
     for line in page[start..].lines().skip(1) {
-        let Some(item) = line.strip_prefix("  - ") else {
-            if line.starts_with("    ") {
-                continue;
-            }
+        if let Some(item) = line.strip_prefix("  - ") {
+            items.push(item.to_owned());
+        } else if let (Some(rest), Some(item)) = (line.strip_prefix("    "), items.last_mut()) {
+            item.push(' ');
+            item.push_str(rest);
+        } else {
             break;
-        };
+        }
+    }
+    let mut names = BTreeSet::new();
+    for item in &items {
         let (head, _) = item.split_once(": ").expect("a name, then its meaning");
         for (index, part) in head.split('`').enumerate() {
             if index % 2 == 1 {

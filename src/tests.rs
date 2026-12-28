@@ -1660,7 +1660,9 @@ fn the_attach_text_names_the_targets_identity_warning_by_its_wire_word() {
     const ATTACHED: &str = "attached session sess-7f3b2c9d4e1a4b8c9d0e1f2a3b4c5d6e: \
                             STM32F072RB on scripted-probe, halted, controller none\n";
     const WIRE: &str = "transport: swd\n";
-    const STAYS_OPEN: &str = "it stays open after opi-cli exits; `opi session detach` closes it\n";
+    const STAYS_OPEN: &str = "it stays open after opi-cli exits; `opi session detach` closes it\n\
+                              to make it the default in this terminal, set \
+                              OPI_SESSION=sess-7f3b2c9d4e1a4b8c9d0e1f2a3b4c5d6e\n";
 
     for word in ["identity_unverified", "a_later_warning"] {
         assert_eq!(

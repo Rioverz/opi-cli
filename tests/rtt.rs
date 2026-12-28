@@ -10,12 +10,12 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use common::hub::{
-    RTT_STOP_CAUSE, Requests, STUB_SESSION, TARGET, accepted, client, code, control_answers,
-    controller, log_lines, methods, opi_at, owned, params_of, pinging_hub, polling_hub,
-    polling_hub_with, recording_hub, requested, requested_within, rtt_hub, rtt_subscribed,
-    rtt_text, rtt_text_stopped, scripted_hub, scripted_worker, session_detached, state_refusal,
-    stderr, stdout, stopping_rtt_hub, unanswered, unknown_session, unowned_session, url_of,
-    warnings, worker_config,
+    RTT_STOP_CAUSE, Requests, STUB_SESSION, TARGET, accepted, channel_hub, client, code,
+    connections_of, control_answers, controller, late, log_lines, methods, opi_at, owned,
+    params_of, pinging_hub, polling_hub, polling_hub_with, quiet, recording_hub, requested,
+    requested_within, rtt_hub, rtt_subscribed, rtt_text, rtt_text_stopped, scripted_hub,
+    scripted_worker, session_detached, state_refusal, stderr, stdout, stopping_rtt_hub, unanswered,
+    unknown_session, unowned_session, url_of, warnings, worker_config,
 };
 use common::stall::{BOUND, PIPE_BYTES, STALL, Stalled, stall_hub};
 use common::{
@@ -1681,4 +1681,898 @@ async fn a_write_whose_connection_drops_stops_the_input_with_outcome_unknown_and
     assert_eq!(line["params"]["name"], "outcome_unknown", "{line}");
     assert_not_released(&methods);
     assert!(!ended.stderr.contains("not released"), "{}", ended.stderr);
+}
+
+/// Deadline of the runs that must reach it, in s
+const SHORT_LIMIT: &str = "1.5";
+/// The same deadline as a duration, no run may end before it
+const SHORT_LIMIT_TIME: Duration = Duration::from_millis(1500);
+/// Hang guard of those runs, not a timing claim, under one unanswered read
+const SHORT_LIMIT_GUARD: Duration = Duration::from_millis(6500);
+/// Deadline of the runs that must end before it, in s
+const LONG_LIMIT: &str = "30";
+/// Longest text --until takes, in bytes
+const LONGEST_UNTIL: usize = 256;
+
+/// Scripted RTT read answer with its epoch and the bytes lost before it
+fn rtt_text_at(epoch: u64, lost: u64, text: &str, next: u64) -> Value {
+    json!({"result": {"text": text, "next": next, "lost": lost, "epoch": epoch,
+        "stopped": "idle", "attached": true}})
+}
+
+/// Run on the stub session from the oldest byte, over scripted reads
+async fn bounded_run(answers: Vec<Value>, json: bool, words: &[&str]) -> Output {
+    let url = scripted_hub(true, reads(answers)).await;
+    let start = if json {
+        &["--json", "rtt"][..]
+    } else {
+        &["rtt"]
+    };
+    let args = [start, &OLDEST[1..], words].concat();
+    opi_at(&url, &args).await
+}
+
+/// The end document of a run, its `result` or the `data` of its error
+fn end_of(text: &str) -> Value {
+    let last = json_lines(text).pop().unwrap();
+    let member = if last["ok"] == true {
+        &last["result"]
+    } else {
+        &last["error"]["data"]
+    };
+    member.clone()
+}
+
+/// The end document says the text was not seen
+fn assert_not_seen(text: &str, wanted: &str) {
+    let end = end_of(text);
+    assert_eq!(
+        end["until"],
+        json!({"text": wanted, "found": false}),
+        "{text}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn until_prints_through_the_line_that_holds_the_text_then_exits_0() {
+    // The hub answers nothing after these reads, so only the match ends the run
+    for (name, texts, wanted, printed) in [
+        (
+            "in one read, more lines after it",
+            &["boot\nall PASS 3\nafter\n"][..],
+            "PASS",
+            "boot\nall PASS 3\n",
+        ),
+        (
+            "split over two reads",
+            &["boot\nPA", "SS 3\nafter\n"],
+            "PASS",
+            "boot\nPASS 3\n",
+        ),
+        (
+            "split over three reads",
+            &["P", "AS", "S\nafter\n"],
+            "PASS",
+            "PASS\n",
+        ),
+        (
+            "the rest of its line in the next read",
+            &["PASS", " 3 of 3\nafter\n"],
+            "PASS",
+            "PASS 3 of 3\n",
+        ),
+        (
+            "a false start right before it",
+            &["PAPA", "SS\nafter\n"],
+            "PASS",
+            "PAPASS\n",
+        ),
+        (
+            "a line end inside the text",
+            &["suite A\nPASS 3\nafter\n"],
+            "A\nPASS",
+            "suite A\nPASS 3\n",
+        ),
+    ] {
+        for json in [false, true] {
+            let mut next = 0;
+            let mut answers: Vec<Value> = texts
+                .iter()
+                .map(|text| {
+                    next += text.len() as u64;
+                    rtt_text(text, next)
+                })
+                .collect();
+            answers.push(unanswered());
+            let words = ["--until", wanted, "--timeout", LONG_LIMIT];
+            let output = bounded_run(answers, json, &words).await;
+            assert_eq!(code(&output), Some(0), "{name}: {output:?}");
+            if !json {
+                assert_eq!(stdout(&output), printed, "{name}");
+                continue;
+            }
+            let lines = json_lines(&stdout(&output));
+            let shown: String = lines[..lines.len() - 1]
+                .iter()
+                .flat_map(|line| [line["text"].as_str().unwrap(), "\n"])
+                .collect();
+            assert_eq!(shown, printed, "{name}");
+            let end = end_of(&stdout(&output));
+            assert_eq!(
+                end["until"],
+                json!({"text": wanted, "found": true}),
+                "{name}"
+            );
+            assert_eq!(end["timed_out"], false, "{name}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn until_needs_no_timeout_and_finds_text_printed_later() {
+    let later = late(&[], Duration::from_millis(1200), &rtt_text("PASS\n", 12));
+    let answers = vec![rtt_text("tick 0\n", 7), later, unanswered()];
+    let output = bounded_run(answers, false, &["--until", "PASS"]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(stdout(&output), "tick 0\nPASS\n");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_match_on_a_line_that_never_ends_still_exits_0() {
+    for (name, last, limit) in [
+        ("deadline", unanswered(), SHORT_LIMIT),
+        ("session closed", session_detached(), LONG_LIMIT),
+    ] {
+        let answers = vec![rtt_text("boot\nPASS", 9), last];
+        let words = ["--until", "PASS", "--timeout", limit];
+        let output = bounded_run(answers, true, &words).await;
+        assert_eq!(code(&output), Some(0), "{name}: {output:?}");
+        let text = stdout(&output);
+        assert_eq!(json_lines(&text)[1]["text"], "PASS", "{name}: {text}");
+        assert_eq!(end_of(&text)["until"]["found"], true, "{name}: {text}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn until_not_seen_in_time_exits_7_timeout_and_names_the_text_and_the_limit() {
+    let quiet = || vec![rtt_text("tick 0\n", 7), unanswered()];
+    let words = ["--until", "PASS", "--timeout", SHORT_LIMIT];
+    let started = Instant::now();
+    let output = bounded_run(quiet(), false, &words).await;
+    let took = started.elapsed();
+    assert_eq!(code(&output), Some(7), "{output:?}");
+    assert!(took >= SHORT_LIMIT_TIME, "ended after {took:?}");
+    assert!(took < SHORT_LIMIT_GUARD, "ended after {took:?}");
+    assert_eq!(stdout(&output), "tick 0\n");
+    let said = "timeout: PASS not seen in 1.5 s";
+    assert!(stderr(&output).contains(said), "{}", stderr(&output));
+
+    let output = bounded_run(quiet(), true, &words).await;
+    assert_eq!(code(&output), Some(7), "{output:?}");
+    let last = json_lines(&stdout(&output)).pop().unwrap();
+    assert_eq!(last["ok"], false, "{last}");
+    assert_eq!(last["error"]["name"], "timeout", "{last}");
+    assert_not_seen(&stdout(&output), "PASS");
+    assert_eq!(last["error"]["data"]["timed_out"], true, "{last}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_timeout_ends_a_run_whose_target_never_stops_printing() {
+    // A line every 100 ms for 10 s
+    let line = |index: u64| {
+        let text = rtt_text("tick\n", 5 * (index + 1));
+        late(&[], Duration::from_millis(100), &text)
+    };
+    for (words, exit) in [
+        (&["--timeout", SHORT_LIMIT][..], 0),
+        (&["--timeout", SHORT_LIMIT, "--until", "PASS"], 7),
+    ] {
+        let started = Instant::now();
+        let output = bounded_run((0..100).map(line).collect(), false, words).await;
+        let took = started.elapsed();
+        assert_eq!(code(&output), Some(exit), "{words:?}: {output:?}");
+        assert!(took >= SHORT_LIMIT_TIME, "{words:?}: ended after {took:?}");
+        assert!(took < SHORT_LIMIT_GUARD, "{words:?}: ended after {took:?}");
+        assert!(stdout(&output).starts_with("tick\ntick\n"), "{output:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_timeout_alone_is_a_bounded_capture_that_exits_0() {
+    let answers = || vec![rtt_text("tick 0\n", 7), unanswered()];
+    let words = ["--timeout", SHORT_LIMIT];
+    let started = Instant::now();
+    let output = bounded_run(answers(), false, &words).await;
+    let took = started.elapsed();
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert!(took >= SHORT_LIMIT_TIME, "ended after {took:?}");
+    assert!(took < SHORT_LIMIT_GUARD, "ended after {took:?}");
+    assert_eq!(stdout(&output), "tick 0\n");
+    assert!(!stderr(&output).contains("not seen"), "{output:?}");
+
+    let output = bounded_run(answers(), true, &words).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(end_of(&stdout(&output))["timed_out"], true, "{output:?}");
+}
+
+#[test]
+fn an_until_text_outside_1_to_256_bytes_is_a_usage_error_before_any_hub_contact() {
+    let run = |text: &str| {
+        let args = ["rtt", "--session", STUB_SESSION, "--until", text];
+        opi(&args, &CLOSED)
+    };
+    let two_byte = "\u{e9}";
+    for text in [
+        "x".to_owned(),
+        "x".repeat(LONGEST_UNTIL),
+        two_byte.repeat(LONGEST_UNTIL / 2),
+    ] {
+        // Taken, so the run goes on to the hub that is not there
+        let output = run(&text);
+        assert_eq!(output.status.code(), Some(3), "{text:?}: {output:?}");
+    }
+    for text in [
+        String::new(),
+        "x".repeat(LONGEST_UNTIL + 1),
+        two_byte.repeat(LONGEST_UNTIL / 2 + 1),
+    ] {
+        let output = run(&text);
+        assert_eq!(output.status.code(), Some(2), "{text:?}: {output:?}");
+        assert!(stderr(&output).contains("256"), "{text:?}: {output:?}");
+    }
+}
+
+#[test]
+fn a_timeout_is_a_positive_number_of_seconds_whole_or_decimal() {
+    let run = |limit: &str| {
+        let limit = format!("--timeout={limit}");
+        opi(&["rtt", "--session", STUB_SESSION, &limit], &CLOSED)
+    };
+    for limit in ["1", "30", "0.5", "2.25"] {
+        let output = run(limit);
+        assert_eq!(output.status.code(), Some(3), "{limit}: {output:?}");
+    }
+    for limit in ["0", "0.0", "-1", "", "soon", "inf", "NaN"] {
+        let output = run(limit);
+        assert_eq!(output.status.code(), Some(2), "{limit}: {output:?}");
+        let said = stderr(&output);
+        assert!(said.contains("--timeout"), "{limit}: {said}");
+        assert!(!said.contains("unexpected argument"), "{limit}: {said}");
+    }
+}
+
+#[test]
+fn until_and_timeout_each_conflict_with_input() {
+    for (flag, value) in [("--until", "PASS"), ("--timeout", "5")] {
+        let output = opi(&["rtt", "--input", flag, value], &CLOSED);
+        assert_eq!(output.status.code(), Some(2), "{flag}: {output:?}");
+        let said = stderr(&output);
+        assert!(said.contains("cannot be used with"), "{flag}: {said}");
+        assert!(said.contains(flag) && said.contains("--input"), "{said}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn until_searches_kept_text_only_when_the_run_starts_from_it() {
+    let (hub, url) = rtt_hub().await;
+    let (owner, id) = owned(&url).await;
+    subscribe(&owner, id).await.unwrap();
+    filled(&owner, id, 21).await;
+    let id = id.to_string();
+    let args = ["rtt", "--session", &id, "--until", "tick 1", "--timeout"];
+
+    let latest = opi_at(&url, &[&args[..], &[SHORT_LIMIT]].concat()).await;
+    assert_eq!(code(&latest), Some(7), "{latest:?}");
+    assert_eq!(stdout(&latest), "", "kept text printed");
+
+    let from_oldest = [&args[..], &[LONG_LIMIT, "--from", "oldest"]].concat();
+    let oldest = opi_at(&url, &from_oldest).await;
+    assert_eq!(code(&oldest), Some(0), "{oldest:?}");
+    assert_eq!(stdout(&oldest), "tick 0\ntick 1\n");
+    owner.close().await;
+    hub.shutdown().await;
+}
+
+/// Run from the oldest byte whose subscribe answers epoch 2
+async fn second_epoch_run(answers: Vec<Value>) -> Output {
+    let subscribed = json!({"result": {"channel": 0, "channels": [], "epoch": 2}});
+    let mut script = vec![("rtt.subscribe", subscribed)];
+    script.extend(answers.into_iter().map(|answer| ("rtt.read", answer)));
+    let url = scripted_hub(true, script).await;
+    let args = [&["--json", "rtt"], &OLDEST[1..]].concat();
+    let words = ["--until", "PASS", "--timeout", SHORT_LIMIT];
+    opi_at(&url, &[&args[..], &words].concat()).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn text_of_an_epoch_before_the_run_is_no_match() {
+    let older = rtt_text_at(1, 0, "PASS old\n", 9);
+    let output = second_epoch_run(vec![older.clone(), unanswered()]).await;
+    assert_eq!(code(&output), Some(7), "{output:?}");
+    assert_not_seen(&stdout(&output), "PASS");
+
+    let current = rtt_text_at(2, 0, "PASS new\n", 18);
+    let output = second_epoch_run(vec![older, current, unanswered()]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert!(stdout(&output).contains("PASS new"), "{output:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_match_never_spans_lost_bytes_or_a_new_epoch_and_the_search_goes_on() {
+    for (name, second, third) in [
+        (
+            "loss",
+            rtt_text_at(1, 5, "SS\n", 10),
+            rtt_text_at(1, 0, "PASS\n", 15),
+        ),
+        (
+            "epoch",
+            rtt_text_at(2, 0, "SS\n", 5),
+            rtt_text_at(2, 0, "PASS\n", 10),
+        ),
+    ] {
+        let first = rtt_text_at(1, 0, "PA", 2);
+        let words = ["--until", "PASS", "--timeout", SHORT_LIMIT];
+        let halves = vec![first.clone(), second.clone(), unanswered()];
+        let output = bounded_run(halves, true, &words).await;
+        assert_eq!(code(&output), Some(7), "{name}: {output:?}");
+        assert_not_seen(&stdout(&output), "PASS");
+
+        let whole = vec![first, second, third, unanswered()];
+        let output = bounded_run(whole, true, &words).await;
+        assert_eq!(code(&output), Some(0), "{name}: {output:?}");
+        assert_eq!(end_of(&stdout(&output))["until"]["found"], true, "{name}");
+    }
+}
+
+/// Exit and error name of a --json run that ended before the text
+fn assert_ended_unseen(ended: &Ended, exit: i32, name: &str) {
+    assert_eq!(ended.code, Some(exit), "{name}: {}", ended.stderr);
+    let last = json_lines(&ended.stdout).pop().unwrap();
+    assert_eq!(last["ok"], false, "{last}");
+    assert_eq!(last["error"]["name"], name, "{last}");
+    assert_not_seen(&ended.stdout, "PASS");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_closed_before_the_text_exits_9_and_says_it_was_not_seen() {
+    let words = ["--until", "PASS", "--timeout", LONG_LIMIT];
+    let closed = || vec![rtt_text("tick 0\n", 7), session_detached()];
+    let output = bounded_run(closed(), false, &words).await;
+    assert_eq!(code(&output), Some(9), "{output:?}");
+    assert_eq!(stdout(&output), "tick 0\n");
+    let said = stderr(&output);
+    let end = said.lines().find(|line| line.starts_with("rtt ended:"));
+    let end = end.unwrap_or_else(|| panic!("no end line: {said}"));
+    assert!(end.contains("session_closed"), "{end}");
+    assert!(end.contains("PASS not seen"), "{end}");
+
+    // Without --until the same end keeps exit 0
+    let output = bounded_run(closed(), false, &words[2..]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+
+    // A detach, then a clean hub stop, which closes its sessions first
+    for stop in [false, true] {
+        let (hub, url) = rtt_hub().await;
+        let (owner, id) = owned(&url).await;
+        let id_text = id.to_string();
+        let args = ["--json", "--session", &id_text, "--from", "oldest"];
+        let mut run = Run::start(&url, &[&args[..], &words].concat());
+        run.until("\"tick 2\"");
+        if stop {
+            hub.shutdown().await;
+        } else {
+            owner.session(id).detach().await.unwrap();
+        }
+        let ended = run.ended_within(LINE_BOUND).await;
+        assert_ended_unseen(&ended, 9, "session_closed");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_hub_stopped_before_the_text_exits_3_and_keeps_its_cause() {
+    let (url, _) = stopping_rtt_hub().await;
+    let args = [&OLDEST[..], &["--until", "PASS"]].concat();
+    let ended = Run::start(&url, &args).ended_within(LINE_BOUND).await;
+    assert_ended_unseen(&ended, 3, "hub_stopped");
+    assert_eq!(end_of(&ended.stdout)["cause"], RTT_STOP_CAUSE);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_read_error_before_the_text_keeps_its_own_exit() {
+    let refused = state_refusal("rtt_not_subscribed", "fix_request");
+    for (answer, exit) in [(refused, 5), (Value::Null, 3)] {
+        let answers = vec![rtt_text("tick 0\n", 7), answer];
+        let words = ["--until", "PASS", "--timeout", LONG_LIMIT];
+        let output = bounded_run(answers, true, &words).await;
+        assert_eq!(code(&output), Some(exit), "{output:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ctrl_c_before_the_text_keeps_exit_0_and_says_it_was_not_seen() {
+    let url = scripted_hub(true, text_then(unanswered())).await;
+    let args = [&OLDEST[..], &["--until", "PASS", "--timeout", LONG_LIMIT]].concat();
+    let mut run = Run::start(&url, &args);
+    run.until("tick 0");
+    let ended = run.interrupt(SIGNAL_MARGIN).await;
+    assert_eq!(ended.code, Some(0), "{}", ended.stderr);
+    assert_eq!(end_of(&ended.stdout)["ended"], "interrupted");
+    assert_not_seen(&ended.stdout, "PASS");
+    assert_eq!(end_of(&ended.stdout)["timed_out"], false);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reader_that_leaves_before_the_text_keeps_exit_0() {
+    let answers = reads([rtt_text("", 0), unanswered()]);
+    let (url, requests) = recording_hub(true, answers).await;
+    let args = [
+        "--hub",
+        &url,
+        "rtt",
+        "--session",
+        STUB_SESSION,
+        "--from",
+        "oldest",
+        "--until",
+        "PASS",
+        "--timeout",
+        LONG_LIMIT,
+    ];
+    let (mut child, _data) = common::spawn(&args);
+    let stdout = child.stdout.take().unwrap();
+    requested(&requests, "rtt.read", 2).await;
+    drop(stdout);
+    let exit = common::ended_within(&mut child, common::END_BOUND, "opi rtt").await;
+    assert_eq!(exit, Some(0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn after_a_match_next_names_the_first_byte_not_printed() {
+    let text = "boot\nPASS 3\nafter\n";
+    let answers = || vec![rtt_text(text, text.len() as u64), unanswered()];
+    let words = ["--until", "PASS"];
+    let output = bounded_run(answers(), true, &words).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(end_of(&stdout(&output))["next"], 12, "{output:?}");
+    let output = bounded_run(answers(), false, &words).await;
+    assert!(stderr(&output).contains("(next 12)"), "{output:?}");
+}
+
+/// Up channels of the scripted channel answers, the second has no name
+fn up_channels() -> Value {
+    json!([
+        {"number": 0, "name": "log", "size": 1024, "mode": "skip"},
+        {"number": 1, "size": 512, "mode": "block"},
+    ])
+}
+
+/// Scripted `rtt.subscribe` answer of a channel, down channels if reported
+fn channel_subscribed(channel: u32, down: Option<Value>) -> Value {
+    let mut result = json!({"channel": channel, "channels": up_channels(), "epoch": 1});
+    if let Some(down) = down {
+        result["down_channels"] = down;
+    }
+    json!({ "result": result })
+}
+
+/// Scripted answers of channels 0 and 1, each with its own reads
+fn two_channels(zero: Vec<Value>, one: Vec<Value>) -> Vec<(&'static str, u32, Value)> {
+    let mut answers = Vec::new();
+    for (channel, texts) in [(0, zero), (1, one)] {
+        answers.push(("rtt.subscribe", channel, channel_subscribed(channel, None)));
+        let left = json!({"result": {"channel": channel}});
+        answers.push(("rtt.unsubscribe", channel, left));
+        answers.extend(texts.into_iter().map(|text| ("rtt.read", channel, text)));
+    }
+    answers
+}
+
+/// Run on channels 0 and 1 of the stub session, from the oldest byte
+const BOTH: [&str; 8] = [
+    "--session",
+    STUB_SESSION,
+    "--from",
+    "oldest",
+    "--channel",
+    "0",
+    "--channel",
+    "1",
+];
+
+fn sorted_lines(text: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = text.lines().collect();
+    lines.sort_unstable();
+    lines
+}
+
+/// The `channel` of every request of method, in rising order
+fn channels_of(requests: &Requests, method: &str) -> Vec<u64> {
+    let mut channels: Vec<u64> = params_of(requests, method)
+        .iter()
+        .map(|params| params["channel"].as_u64().unwrap())
+        .collect();
+    channels.sort_unstable();
+    channels
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_channels_print_both_texts_each_line_with_its_channel_and_name() {
+    let answers = two_channels(
+        vec![rtt_text("tick 0\ntick 1\n", 14), unanswered()],
+        vec![rtt_text("data\n", 5), unanswered()],
+    );
+    let (url, requests) = channel_hub(answers).await;
+    let mut run = Run::start(&url, &BOTH);
+    run.until("tick 1\n");
+    run.until("data\n");
+    let ended = run.interrupt(SIGNAL_MARGIN).await;
+    assert_eq!(ended.code, Some(0), "{}", ended.stderr);
+    let printed = ["[0 log] tick 0", "[0 log] tick 1", "[1] data"];
+    assert_eq!(sorted_lines(&ended.stdout), printed);
+    assert_eq!(channels_of(&requests, "rtt.subscribe"), [0, 1]);
+    let connections = connections_of(&requests, "rtt.subscribe");
+    assert_eq!(connections[0], connections[1], "one connection for both");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_channels_with_json_give_the_usual_lines_with_their_channel() {
+    let answers = two_channels(
+        vec![rtt_text("tick 0\n", 7), unanswered()],
+        vec![rtt_text("data\n", 5), unanswered()],
+    );
+    let (url, _) = channel_hub(answers).await;
+    let mut run = Run::start(&url, &[&["--json"], &BOTH[..]].concat());
+    run.until("tick 0");
+    run.until("data");
+    let ended = run.interrupt(SIGNAL_MARGIN).await;
+    assert_eq!(ended.code, Some(0), "{}", ended.stderr);
+    let mut lines = json_lines(&ended.stdout);
+    let last = lines.pop().unwrap();
+    assert_eq!(last["result"]["ended"], "interrupted", "{last}");
+    lines.sort_by_key(|line| line["channel"].as_u64());
+    let data = json!({"channel": 1, "offset": 0, "text": "data"});
+    assert_eq!(lines, [text_line(0, "tick 0"), data]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_line_split_over_reads_is_not_mixed_with_the_other_channels_line() {
+    let after = |ms: u64, text: Value| late(&[], Duration::from_millis(ms), &text);
+    let answers = two_channels(
+        vec![
+            rtt_text("ab", 2),
+            after(1200, rtt_text("cd\n", 5)),
+            unanswered(),
+        ],
+        vec![after(400, rtt_text("XY\n", 3)), unanswered()],
+    );
+    let (url, _) = channel_hub(answers).await;
+    let mut run = Run::start(&url, &BOTH);
+    run.until("cd\n");
+    let ended = run.interrupt(SIGNAL_MARGIN).await;
+    assert_eq!(sorted_lines(&ended.stdout), ["[0 log] abcd", "[1] XY"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_quiet_channel_does_not_hold_back_the_text_of_another() {
+    for silent in [0, 1] {
+        let talks = vec![rtt_text("one\n", 4), rtt_text("two\n", 8), unanswered()];
+        let (zero, one) = match silent {
+            0 => (vec![quiet()], talks),
+            _ => (talks, vec![quiet()]),
+        };
+        let (url, requests) = channel_hub(two_channels(zero, one)).await;
+        let mut run = Run::start(&url, &BOTH);
+        run.until("two\n");
+        let ended = run.interrupt(SIGNAL_MARGIN).await;
+        assert_eq!(ended.code, Some(0), "silent {silent}: {}", ended.stderr);
+        // The hub answers one call at a time, so this wait holds the other channel
+        let reads = params_of(&requests, "rtt.read");
+        let waits: Vec<_> = reads
+            .iter()
+            .filter(|read| read["channel"] == silent)
+            .map(|read| read["wait_ms"].as_u64().unwrap())
+            .collect();
+        assert!(!waits.is_empty(), "{reads:?}");
+        assert!(waits.iter().all(|wait| *wait < READ_WAIT_MS), "{reads:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_channel_flag_prints_bare_target_text_even_when_it_has_a_name() {
+    for (flag, text) in [
+        (&[][..], "tick 0\n"),
+        (&["--channel", "0"], "tick 0\n"),
+        (&["--channel", "1"], "data\n"),
+    ] {
+        let next = text.len() as u64;
+        let reads = || vec![rtt_text(text, next), session_detached()];
+        let (url, requests) = channel_hub(two_channels(reads(), reads())).await;
+        let args = [&["rtt"], &BOTH[..4], flag].concat();
+        let output = opi_at(&url, &args).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        assert_eq!(stdout(&output), text);
+        let end = format!("rtt ended: session_closed (next {next})\n");
+        assert_eq!(stderr(&output), end);
+        assert_eq!(params_of(&requests, "rtt.subscribe").len(), 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missing_channel_ends_the_run_before_any_text_as_it_does_alone() {
+    let missing = || state_refusal("rtt_channel_missing", "fix_request");
+    let answers = || {
+        let mut answers = two_channels(vec![rtt_text("tick 0\n", 7), unanswered()], Vec::new());
+        answers.retain(|(method, channel, _)| (*method, *channel) != ("rtt.subscribe", 1));
+        answers.push(("rtt.subscribe", 1, missing()));
+        answers
+    };
+    let (url, _) = channel_hub(answers()).await;
+    let alone = opi_at(&url, &[&["rtt"], &BOTH[..4], &["--channel", "1"]].concat()).await;
+    assert_eq!(code(&alone), Some(5), "{alone:?}");
+
+    let (url, requests) = channel_hub(answers()).await;
+    let both = opi_at(&url, &[&["rtt"], &BOTH[..]].concat()).await;
+    assert_eq!(code(&both), Some(5), "{both:?}");
+    assert_eq!(stdout(&both), "");
+    let said = stderr(&both);
+    assert!(said.contains("channel 1"), "{said}");
+    for line in stderr(&alone).lines() {
+        let line = line
+            .trim_start_matches("opi: ")
+            .trim_start_matches("error: ");
+        assert!(said.contains(line), "{line}: {said}");
+    }
+    assert_eq!(channels_of(&requests, "rtt.unsubscribe"), [0]);
+}
+
+#[test]
+fn input_with_several_channels_needs_a_down_channel() {
+    let args = [
+        "rtt",
+        "--channel",
+        "0",
+        "--channel",
+        "1",
+        "--input",
+        "--session",
+        STUB_SESSION,
+    ];
+    let output = opi(&args, &CLOSED);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let said = stderr(&output);
+    assert!(said.contains("--down-channel"), "{said}");
+
+    // Named, the run goes on to the hub that is not there
+    let output = opi(&[&args[..], &["--down-channel", "0"]].concat(), &CLOSED);
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+}
+
+/// Prefix of a channel's lines as the hub names it
+async fn prefix_of(client: &Client, id: SessionId, channel: u32) -> String {
+    let params = RttSubscribeParams {
+        session_id: id,
+        channel,
+        control_block: None,
+    };
+    let subscribed = client.call::<RttSubscribe>(params).await.unwrap();
+    let mut channels = subscribed.channels.into_iter();
+    let up = channels.find(|up| up.number == channel).unwrap();
+    match up.name {
+        Some(name) => format!("[{channel} {name}] "),
+        None => format!("[{channel}] "),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn input_beside_two_channels_goes_to_the_named_down_channel() {
+    let (hub, url) = rtt_hub().await;
+    let id = unowned_session(&url, TARGET, None, false).await;
+    let observer = client(&url, "observer").await;
+    let zero = prefix_of(&observer, id, 0).await;
+    let one = prefix_of(&observer, id, 1).await;
+    let id = id.to_string();
+    let args = [
+        "--session",
+        &id,
+        "--from",
+        "oldest",
+        "--channel",
+        "0",
+        "--channel",
+        "1",
+        "--input",
+        "--down-channel",
+        "0",
+    ];
+    let mut run = Run::with_stdin(&url, &args);
+    run.until("tick 2\n");
+    // The scripted target echoes down channel 0 on up channel 1
+    run.write(b"ping\n");
+    run.until("ping\n");
+    let ended = run.interrupt(LINE_BOUND).await;
+    assert_eq!(ended.code, Some(0), "{}", ended.stderr);
+    let lines: Vec<&str> = ended.stdout.lines().collect();
+    for text in ["tick 0", "tick 1", "tick 2"] {
+        assert!(lines.contains(&&*format!("{zero}{text}")), "{lines:?}");
+    }
+    assert!(lines.contains(&&*format!("{one}ping")), "{lines:?}");
+    observer.close().await;
+    hub.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn until_is_searched_in_every_channel_and_never_across_two() {
+    let run = async |zero: Vec<Value>, one: Vec<Value>| {
+        let (url, _) = channel_hub(two_channels(zero, one)).await;
+        let bounds = ["--until", "PASS", "--timeout", SHORT_LIMIT];
+        opi_at(&url, &[&["rtt"], &BOTH[..], &bounds].concat()).await
+    };
+    let quiet = || vec![rtt_text("tick 0\n", 7), unanswered()];
+    let pass = || vec![rtt_text("PASS 3\nafter\n", 13), unanswered()];
+    for (zero, one, line) in [
+        (pass(), quiet(), "[0 log] PASS 3"),
+        (quiet(), pass(), "[1] PASS 3"),
+    ] {
+        let output = run(zero, one).await;
+        assert_eq!(code(&output), Some(0), "{line}: {output:?}");
+        let text = stdout(&output);
+        assert!(text.lines().any(|printed| printed == line), "{text}");
+        assert!(!text.contains("after"), "{text}");
+    }
+
+    let halves = |text: &str| vec![rtt_text(text, text.len() as u64), unanswered()];
+    let output = run(halves("PA"), halves("SS\n")).await;
+    assert_eq!(code(&output), Some(7), "{output:?}");
+    let output = run(halves("SS\n"), halves("PA")).await;
+    assert_eq!(code(&output), Some(7), "{output:?}");
+}
+
+/// Listing run on the stub session, and the requests it sent
+async fn list_run(answer: Value, words: &[&str]) -> (Output, Requests) {
+    let mut answers = Vec::new();
+    for channel in [0, 1] {
+        answers.push(("rtt.subscribe", channel, answer.clone()));
+        let left = json!({"result": {"channel": channel}});
+        answers.push(("rtt.unsubscribe", channel, left));
+    }
+    let (url, requests) = channel_hub(answers).await;
+    let args = [&["rtt", "--session", STUB_SESSION], words].concat();
+    (opi_at(&url, &args).await, requests)
+}
+
+/// Printed lines without their indent
+fn trimmed(text: &str) -> Vec<&str> {
+    text.lines().map(str::trim).collect()
+}
+
+fn down_channels() -> Value {
+    json!([{"number": 0, "name": "in", "size": 16}])
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn list_prints_both_channel_lists_reads_nothing_unsubscribes_and_exits_0() {
+    let answer = channel_subscribed(0, Some(down_channels()));
+    let (output, requests) = list_run(answer, &["--list"]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let text = stdout(&output);
+    let lines = trimmed(&text);
+    assert_eq!(lines[0], "Up channels:", "{text}");
+    assert_eq!(lines[1], "0: log (buffer size 1024, mode skip)", "{text}");
+    assert!(lines[2].starts_with("1:"), "{text}");
+    assert!(
+        lines[2].ends_with("(buffer size 512, mode block)"),
+        "{text}"
+    );
+    assert_eq!(lines[3], "Down channels:", "{text}");
+    assert_eq!(lines[4], "0: in (buffer size 16)", "{text}");
+    assert_eq!(lines.len(), 5, "{text}");
+    assert_eq!(channels_of(&requests, "rtt.subscribe"), [0]);
+    assert_eq!(channels_of(&requests, "rtt.unsubscribe"), [0]);
+    assert!(params_of(&requests, "rtt.read").is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn list_subscribes_the_first_channel_given() {
+    let answer = channel_subscribed(1, Some(down_channels()));
+    let (output, requests) =
+        list_run(answer, &["--list", "--channel", "1", "--channel", "0"]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    assert_eq!(channels_of(&requests, "rtt.subscribe"), [1]);
+    assert_eq!(channels_of(&requests, "rtt.unsubscribe"), [1]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn list_says_none_for_an_empty_list_and_not_reported_for_an_older_hub() {
+    let empty = json!({"result": {"channel": 0, "channels": [], "epoch": 1,
+        "down_channels": []}});
+    let (output, _) = list_run(empty, &["--list"]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let text = stdout(&output);
+    let lines = trimmed(&text);
+    assert_eq!(lines, ["Up channels:", "None.", "Down channels:", "None."]);
+
+    let (output, _) = list_run(channel_subscribed(0, None), &["--list"]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let text = stdout(&output);
+    assert!(
+        text.contains("0: log (buffer size 1024, mode skip)"),
+        "{text}"
+    );
+    let (_, down) = text.split_once("Down channels:").unwrap();
+    assert!(down.contains("not reported by this opi-hub"), "{text}");
+    assert!(!down.contains("None"), "{text}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn list_with_json_is_one_document_with_both_lists() {
+    let words = ["--list", "--json"];
+    let answer = channel_subscribed(0, Some(down_channels()));
+    let (output, _) = list_run(answer, &words).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let lines = json_lines(&stdout(&output));
+    assert_eq!(lines.len(), 1, "{output:?}");
+    assert_eq!(lines[0]["ok"], true, "{output:?}");
+    assert_eq!(lines[0]["result"]["channels"], up_channels());
+    assert_eq!(lines[0]["result"]["down_channels"], down_channels());
+
+    // An older hub's list is not known, so it is not an empty one
+    let (output, _) = list_run(channel_subscribed(0, None), &words).await;
+    let result = &json_lines(&stdout(&output))[0]["result"];
+    assert_eq!(result["channels"], up_channels(), "{result}");
+    assert!(result["down_channels"].is_null(), "{result}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_list_refused_by_the_hub_ends_as_the_reading_run_does() {
+    let hint = "pass --channel with a channel the firmware has";
+    for (reason, hinted) in [
+        ("rtt_control_block_not_found", false),
+        ("rtt_channel_missing", true),
+    ] {
+        let refusal = || state_refusal(reason, "fix_request");
+        let (reading, _) = list_run(refusal(), &[]).await;
+        let (listing, _) = list_run(refusal(), &["--list"]).await;
+        assert_eq!(code(&reading), Some(5), "{reason}: {reading:?}");
+        assert_eq!(code(&listing), code(&reading), "{reason}: {listing:?}");
+        assert_eq!(stdout(&listing), "", "{reason}");
+        let said = stderr(&listing);
+        assert!(said.contains("invalid state"), "{reason}: {said}");
+        assert_eq!(said.contains(hint), hinted, "{reason}: {said}");
+        if !hinted {
+            assert_eq!(said, stderr(&reading), "{reason}");
+        }
+    }
+}
+
+#[test]
+fn list_conflicts_with_every_option_of_a_reading_run() {
+    for other in [
+        &["--input"][..],
+        &["--from", "oldest"],
+        &["--until", "PASS"],
+        &["--timeout", SHORT_LIMIT],
+    ] {
+        let output = opi(&[&["rtt", "--list"], other].concat(), &CLOSED);
+        assert_eq!(output.status.code(), Some(2), "{other:?}: {output:?}");
+        let said = stderr(&output);
+        assert!(said.contains("cannot be used with"), "{other:?}: {said}");
+        assert!(said.contains("--list") && said.contains(other[0]), "{said}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn list_shows_the_channels_of_a_real_hub_and_leaves_the_session_open() {
+    let (hub, url) = rtt_hub().await;
+    let (owner, id) = owned(&url).await;
+    let output = opi_at(&url, &["rtt", "--list", "--session", &id.to_string()]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let text = stdout(&output);
+    assert!(trimmed(&text)[1].starts_with("0: "), "{text}");
+    assert!(trimmed(&text)[2].starts_with("1: "), "{text}");
+    // The list left no subscriber, so this one attaches RTT again
+    assert_eq!(subscribe(&owner, id).await.unwrap(), 2);
+    owner.close().await;
+    hub.shutdown().await;
 }

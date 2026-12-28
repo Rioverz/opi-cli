@@ -12,6 +12,7 @@ use opi_protocol::{
 };
 use serde_json::{Value, json};
 
+use crate::SESSION_VARIABLE;
 use crate::commands::{AttachArgs, TransportArg};
 use crate::confirm::ask_line;
 use crate::end::EndSignal;
@@ -25,10 +26,13 @@ use crate::output::{Failure, Rendered, encoded_text, text, text_table};
 use crate::remember::{Picking, REMEMBERED, warn};
 
 /// Attach session, stays open after opi-cli exits
+///
+///   named: the session variable, for a line when it names another session
 pub async fn attach(
     client: &Client,
     args: &AttachArgs,
     picking: &Picking,
+    named: Option<&str>,
 ) -> Result<Rendered, Failure> {
     let (probe, target) = (args.probe.as_deref(), args.target.as_deref());
     let selector = probe_selector(client, probe, picking).await?;
@@ -74,8 +78,19 @@ pub async fn attach(
     };
     Ok(Rendered {
         json: Failure::encode(&result)?,
-        human: attached_text(&result.status),
+        human: attached_text(&result.status) + &variable_line(named, result.status.session_id),
     })
+}
+
+/// Line when the session variable names another session, else empty
+fn variable_line(named: Option<&str>, attached: SessionId) -> String {
+    match named.map(str::trim).filter(|named| !named.is_empty()) {
+        Some(named) if named != attached.to_string() => format!(
+            "{SESSION_VARIABLE} is still {named}: commands without --session use that value, \
+             not this session\n"
+        ),
+        _ => String::new(),
+    }
 }
 
 /// Attach human output, target identity warning by its wire word
@@ -104,6 +119,12 @@ pub(crate) fn attached_text(status: &SessionStatus) -> String {
         let _ = writeln!(out, "identity warning: {word}");
     }
     out.push_str("it stays open after opi-cli exits; `opi session detach` closes it\n");
+    // String write cannot fail
+    let _ = writeln!(
+        out,
+        "to make it the default in this terminal, set {SESSION_VARIABLE}={}",
+        status.session_id
+    );
     out
 }
 
@@ -416,6 +437,28 @@ async fn pick_from(
         .await
         .map_err(|error| Failure::client(&error))?;
     choose_session(&sessions, pickable)
+}
+
+/// Probe selector of one listed session, refused when GDB cannot join it
+pub(crate) async fn selector_of(client: &Client, id: SessionId) -> Result<String, Failure> {
+    let sessions = list_sessions(client)
+        .await
+        .map_err(|error| Failure::client(&error))?;
+    let Some(status) = sessions.iter().find(|status| status.session_id == id) else {
+        let open: Vec<String> = sessions.iter().map(line).collect();
+        return Err(Failure::unknown_session(id, &open));
+    };
+    // An attach on its probe would open or join another session
+    if detached(status) {
+        return Err(Failure::usage(&format!(
+            "session {id} is detached; `opi session attach` opens a new one"
+        )));
+    }
+    status
+        .probe
+        .as_ref()
+        .map(|probe| probe.selector.clone())
+        .ok_or_else(|| Failure::usage(&format!("session {id} has no probe; opi gdb needs one")))
 }
 
 /// Only pickable session, else session needed naming every session

@@ -25,6 +25,7 @@ Generated from `src/commands.rs`; do not edit by hand.
 - `opi debug reset`
 - `opi debug reset-halt`
 - `opi debug stop-reason`
+- `opi debug wait-halted`
 - `opi reg list`
 - `opi reg read`
 - `opi reg write`

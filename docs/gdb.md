@@ -26,6 +26,8 @@ arm-none-eabi-gdb app.elf -ex "$(opi gdb)"
 - **Several probes:** name one with `--probe <selector|serial|kind|serial-prefix>`, and opi-cli remembers it. At a
   terminal it uses the remembered probe or asks for one by number. In a script, use `--probe remembered`. See
   [Configuration](configuration.md#remembered-probe).
+- **Several sessions:** name one with `--session <id>`, or set `OPI_SESSION`. `--probe` wins over `OPI_SESSION`, and
+  `--session` with `--probe` is a usage error (exit 2). See [Pick a session](hub-and-sessions.md#pick-a-session).
 - **Someone holds control:** `opi gdb` exits 6 naming them and how they hold it (`rpc` or `gdb`), and prints no
   line, since GDB would be refused. `opi gdb --force --reason <text>` asks first, then takes control from them,
   releases it at once and prints the line. `--yes` skips the question and takes control as unattended, which the hub
