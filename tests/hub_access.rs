@@ -243,6 +243,44 @@ fn rotate_is_refused_while_the_hub_runs() {
     assert!(!data.path().join(HUB_CERT_FILE).exists());
 }
 
+/// Rotation in this state folder fails with `hub_access`, exit 3
+fn assert_rotate_has_no_access(data: &Path) {
+    let output = common::opi(
+        &["--json", "hub", "identity", "rotate"],
+        &[("OPI_HUB_DATA_DIR", text(data))],
+    );
+    assert_eq!(code(&output), Some(3), "{output:?}");
+    let error = document(&output)["error"].clone();
+    assert_eq!(error["name"], "hub_access", "{error}");
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("cannot rotate the opi-hub key: "),
+        "{message}"
+    );
+}
+
+#[test]
+fn rotate_that_cannot_write_a_key_file_exits_3_hub_access() {
+    // A folder where the file belongs, so its write fails on every system
+    for file in ["hub-identity.key", HUB_CERT_FILE] {
+        let data = temp_dir();
+        std::fs::create_dir(data.path().join(file)).unwrap();
+        assert_rotate_has_no_access(data.path());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn rotate_in_a_folder_it_cannot_write_exits_3_hub_access() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let data = temp_dir();
+    let mode = |bits| std::fs::Permissions::from_mode(bits);
+    std::fs::set_permissions(data.path(), mode(0o500)).unwrap();
+    assert_rotate_has_no_access(data.path());
+    std::fs::set_permissions(data.path(), mode(0o700)).unwrap();
+}
+
 #[test]
 fn rotate_with_the_hub_stopped_prints_the_new_key() {
     let data = temp_dir();

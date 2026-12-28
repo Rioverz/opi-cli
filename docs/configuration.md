@@ -48,7 +48,7 @@ checked. A key that cannot be read, is not safe to use, or that the hub refuses 
 before anything is sent.
 
 `opi hub identity rotate` changes the hub's key. It needs the hub stopped: while a hub holds the state folder it fails
-with `hub_running` (exit 5).
+with `hub_running` (exit 5). If it cannot read or write the hub's key files it fails with `hub_access` (exit 3).
 
 ## Auto-start
 

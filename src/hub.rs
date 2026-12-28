@@ -5,7 +5,7 @@ use std::path::Path;
 
 use opi_client::{Client, ClientError, Options, TrustSource};
 use opi_crash::private::{FolderKind, PrivateFolder};
-use opi_identity::{Fingerprint, HubFolders, RotateError, pin_of_pem};
+use opi_identity::{Fingerprint, HubFolders, IdentityError, RotateError, pin_of_pem};
 use opi_protocol::{
     ACCESS_KEY_FILE, AccessKeyRecord, Call, CutFlash, ForceRefusal, HubStatus, HubStatusResult,
     HubStop, HubStopParams, Method, SessionList, SessionStatus,
@@ -459,10 +459,18 @@ pub fn rotate(environment: &Environment) -> Result<Rendered, Failure> {
         Err(error @ RotateError::HubRunning) => {
             return Err(Failure::hub_running(error.to_string()));
         }
-        Err(error) => {
+        // Key generation failing is not a folder fault
+        Err(error @ RotateError::Identity(IdentityError::Make(_))) => {
             return Err(Failure::internal(format!(
                 "cannot rotate the opi-hub key: {error}"
             )));
+        }
+        Err(error) => {
+            return Err(Failure::own(
+                Exit::Hub,
+                OwnName::HubAccess,
+                format!("cannot rotate the opi-hub key: {error}"),
+            ));
         }
     };
     Ok(Rendered {

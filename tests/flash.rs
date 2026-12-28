@@ -311,25 +311,22 @@ async fn an_unknown_extension_or_raw_without_base_exits_2_and_sends_nothing() {
         std::fs::write(file, [0_u8; 4]).unwrap();
     }
     let missing = dir.path().join("missing.hex");
+    let folder = dir.path().join("folder.elf");
+    std::fs::create_dir(&folder).unwrap();
     let before = log_lines(&log);
 
-    for words in [
-        vec!["flash", "program", text.to_str().unwrap()],
-        vec!["flash", "program", bin.to_str().unwrap()],
-        vec![
-            "flash",
-            "program",
-            text.to_str().unwrap(),
-            "--format",
-            "raw",
-        ],
-        vec!["flash", "program", missing.to_str().unwrap()],
+    for (file, more, name) in [
+        (&text, &[][..], "usage"),
+        (&bin, &[], "usage"),
+        (&text, &["--format", "raw"], "usage"),
+        (&missing, &[], "unreadable_file"),
+        (&folder, &[], "unreadable_file"),
     ] {
-        let mut args = vec!["--json"];
-        args.extend(&words);
+        let mut args = vec!["--json", "flash", "program", file.to_str().unwrap()];
+        args.extend(more);
         let output = opi_at(&url, &args).await;
-        assert_eq!(code(&output), Some(2), "{words:?}: {output:?}");
-        assert_eq!(document(&output)["error"]["name"], "usage", "{words:?}");
+        assert_eq!(code(&output), Some(2), "{args:?}: {output:?}");
+        assert_eq!(document(&output)["error"]["name"], name, "{args:?}");
     }
     assert_eq!(log_lines(&log), before, "the worker was sent nothing");
     hub.shutdown().await;

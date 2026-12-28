@@ -189,7 +189,7 @@ OPI.
 
 ## Build from source and test
 
-You need Rust 1.95.0 (pinned in `rust-toolchain.toml`) and Git. On Linux you also need `libudev-dev` and
+You need Rust 1.96.0 (pinned in `rust-toolchain.toml`) and Git. On Linux you also need `libudev-dev` and
 `pkg-config`, because the hub is built from the same pin.
 
 ```console

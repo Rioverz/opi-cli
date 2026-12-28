@@ -70,7 +70,7 @@ A failure the client finds itself has `"code": null` and one of these names:
   - `not_the_hub`: `--force` found a process that is not the recorded hub (exit 3).
   - `hub_access`: the hub key could not be read or is not safe to use, the hub refused it, or the program at the
     hub address could not prove it holds that key; nothing was sent (exit 3). `not_the_hub` covers the process
-    `--force` would end.
+    `--force` would end. `opi hub identity rotate` gives it too when it cannot read or write the hub's key files.
   - `hub_running`: `opi hub identity rotate` while a hub holds the state folder; stop it first (exit 5).
   - `confirmation_needed`, `not_confirmed`: a yes was needed and not given (exit 2).
   - `output_exists`, `unwritable_file`: the report file exists, or cannot be written (exit 2).
@@ -122,8 +122,8 @@ A failure the client finds itself has `"code": null` and one of these names:
     opi-hub) or because stdout closed (exit 9 for both); `data` is the `opi semihosting` document. If opi-hub stopped
     before it could close the session, the name is `hub_stopped` (exit 3).
   - `verify_failed`: a flash verify, or an `opi mem write --verify` read-back, found bytes that differ (exit 8).
-  - `unreadable_file`, `not_elf`, `no_symbol_table`: a file `opi log show`, `opi sym find` or `opi rtt --elf`
-    cannot read, an ELF file that is not one, or an ELF with no symbol table (exit 2).
+  - `unreadable_file`, `not_elf`, `no_symbol_table`: a file `opi log show`, `opi sym find`, `opi rtt --elf` or
+    `opi flash program` cannot read, an ELF file that is not one, or an ELF with no symbol table (exit 2).
   - `no_symbol`: the ELF has no symbol of the name asked for, no symbol holds the address asked for, or
     `opi rtt --elf` finds no `_SEGGER_RTT` in a section (exit 2).
   - `release_unreachable`: `opi update` could not read the newest release or one of its files: no network, no `curl`

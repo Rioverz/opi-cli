@@ -1,0 +1,1 @@
+`opi hub identity rotate` that cannot read or write the hub's key files now fails with `hub_access`, exit 3. It was `internal`, exit 1, so a script that checks exit 1 for this failure now sees exit 3.
