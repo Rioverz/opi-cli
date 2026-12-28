@@ -712,6 +712,13 @@ pub fn pause(gap: Duration) -> Value {
     json!({ PAUSE_MS: u64::try_from(gap.as_millis()).unwrap() })
 }
 
+/// Marker: ping named what, its answer recorded as a request seen
+///
+/// opi-cli answers in read order, so it then has read all sent before
+pub fn pinged(what: &str) -> Value {
+    json!({ PINGED: what })
+}
+
 /// Marker: close the connection
 pub fn closing() -> Value {
     json!({ CLOSING: true })
@@ -724,6 +731,7 @@ pub const FLASH_CLOSED: &str = "flash connection closed";
 const LATER: &str = "later";
 const UPON: &str = "upon";
 const PAUSE_MS: &str = "pause_ms";
+const PINGED: &str = "pinged";
 const CLOSING: &str = "closing";
 
 /// Operation id of the scripted flash
@@ -1151,6 +1159,15 @@ struct Stub<F> {
 }
 
 impl<F: Fn(&Value) -> Reply> Stub<F> {
+    /// Record the name of an answered ping, an interval ping has none
+    fn ponged(&self, what: &[u8]) {
+        if !what.is_empty() {
+            // Reply unused, the stub records what it is asked
+            let what = String::from_utf8_lossy(what);
+            let _ = (self.reply)(&json!({"method": what}));
+        }
+    }
+
     /// Frame loop of one connection, numbered from 0 in accept order
     async fn serve<S: AsyncRead + AsyncWrite + Unpin>(self, stream: S, connection: u64) {
         use futures_util::{SinkExt, StreamExt};
@@ -1187,6 +1204,9 @@ impl<F: Fn(&Value) -> Reply> Stub<F> {
             let Some(Ok(message)) = message else {
                 return;
             };
+            if let Message::Pong(what) = &message {
+                self.ponged(what);
+            }
             let Message::Text(text) = message else {
                 continue;
             };
@@ -1263,6 +1283,10 @@ async fn sent_later<S: AsyncRead + AsyncWrite + Unpin>(
     if next.get(CLOSING).is_some() {
         socket.close(None).await.ok();
         return false;
+    }
+    if let Some(what) = next.get(PINGED).and_then(Value::as_str) {
+        let ping = Message::Ping(what.to_owned().into());
+        return socket.send(ping).await.is_ok();
     }
     next.get("method").is_none() || socket.send(Message::text(next.to_string())).await.is_ok()
 }

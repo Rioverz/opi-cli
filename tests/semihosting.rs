@@ -874,7 +874,7 @@ async fn two_signals_close_together_during_a_read_end_10() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_second_signal_while_stdout_is_full_ends_10() {
-    use common::{FILL_WAIT, SECOND_SIGNAL_GAP};
+    use common::{SECOND_SIGNAL_GAP, filled};
 
     let signals: [fn(&Child); 2] = [interrupt, common::terminate];
     for signal in signals {
@@ -889,8 +889,12 @@ async fn a_second_signal_while_stdout_is_full_ends_10() {
         )])
         .await;
         // Stdout is never read, so the pipe fills and holds the writer
-        let (mut child, _data) = spawned(&url, &["semihosting", "--session", STUB_SESSION]);
-        tokio::time::sleep(FILL_WAIT).await;
+        let args = ["--hub", &url, "semihosting", "--session", STUB_SESSION];
+        let (_unread, writer) = std::io::pipe().unwrap();
+        let (mut command, _data) = opi_command(&args);
+        own_process_group(&mut command);
+        let mut child = command.stdout(writer.try_clone().unwrap()).spawn().unwrap();
+        filled(writer).await;
         signal(&child);
         tokio::time::sleep(SECOND_SIGNAL_GAP).await;
         // Stall proven: the first signal alone did not end it

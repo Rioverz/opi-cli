@@ -147,6 +147,19 @@ impl Stalled {
         self.take();
     }
 
+    /// Wait until the unread stdout is full, then for the queue behind it
+    pub async fn filled(&self) {
+        // The child's own stdout, opened once more as a write end
+        #[cfg(target_os = "linux")]
+        {
+            let stdout = format!("/proc/{}/fd/1", self.child.id());
+            let writer = std::fs::OpenOptions::new().write(true).open(stdout);
+            super::filled(std::os::fd::OwnedFd::from(writer.unwrap()).into()).await;
+        }
+        #[cfg(not(target_os = "linux"))]
+        tokio::time::sleep(super::FILL_WAIT).await;
+    }
+
     /// Read stdout again, wall clock of the resume in Unix ms
     pub fn resume(&mut self) -> u64 {
         let now = unix_ms();

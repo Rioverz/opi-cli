@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::io::Read;
 use std::process::{Output, Stdio};
 use std::time::{Duration, Instant};
 
@@ -11,14 +12,14 @@ use common::hub::{
     closing, code, connections_of, control_granted, controller, deadline_stop,
     failing_user_file_hub, flash_answer, flash_operation, flash_progress, hold, hub_stopping,
     image, late, log_lines, logging_hub, negotiated_session_answers, next_tls, opi_at, overflowed,
-    params_of, pause, pin, pinging_hub, recording_hub, requested, scripted_worker, session_answers,
-    short_flash_negotiate, state_refusal, stderr, tls_listener, unanswered, unowned_session, upon,
-    url_of, warning_lines, watched, worker_config,
+    params_of, pause, pin, pinged, pinging_hub, recording_hub, requested, scripted_worker,
+    session_answers, short_flash_negotiate, state_refusal, stderr, tls_listener, unanswered,
+    unowned_session, upon, url_of, warning_lines, watched, worker_config,
 };
 use common::stall::{BOUND, PIPE_BYTES, STALL, Stalled, stall_hub, unix_ms};
 use common::{
     FILL_WAIT, Running, SECOND_SIGNAL_GAP, SIGNAL_MARGIN, UNCERTAIN_LINE, document, ended_within,
-    interrupt, opi, opi_command, own_process_group, stderr_of, temp_dir,
+    filled, interrupt, opi, opi_command, own_process_group, stderr_of, temp_dir,
 };
 use opi_cli::out::QUEUE_BATCHES;
 use opi_client::Event;
@@ -1350,7 +1351,11 @@ const CUT_LAG: Duration = Duration::from_secs(110);
 const RESULT_LAG: Duration = Duration::from_secs(200);
 /// Gap between the two drain batches
 const DRAIN_GAP: Duration = Duration::from_secs(1);
-/// Wait after the request before the Ctrl-C, so the watch sent all
+/// Recorded once opi-cli read both drain batches
+const BATCHES_READ: &str = "both batches read";
+/// Recorded once opi-cli read its own end
+const END_READ: &str = "own end read";
+/// Wait after the end was read before the Ctrl-C, so the flash took it
 const DRAIN_SETTLE: Duration = Duration::from_secs(5);
 
 /// Progress events of one drain batch, one fits the queue, two do not
@@ -1786,6 +1791,7 @@ async fn a_watch_drained_during_the_flash_keeps_its_end_past_the_queue_size() {
     later.extend(progress(2));
     later.push(pause(DRAIN_GAP));
     later.extend(progress(2 + batch));
+    later.push(pinged(BATCHES_READ));
     later.extend(after_close(
         "result",
         json!({"summary": {"outcome": "verified"}}),
@@ -1795,8 +1801,8 @@ async fn a_watch_drained_during_the_flash_keeps_its_end_past_the_queue_size() {
     let cut = hub
         .cut(
             &hub.program(&[]),
-            ("flash.program", 1),
-            DRAIN_SETTLE,
+            (BATCHES_READ, 1),
+            Duration::ZERO,
             SIGNAL_MARGIN,
         )
         .await;
@@ -1807,13 +1813,13 @@ async fn a_watch_drained_during_the_flash_keeps_its_end_past_the_queue_size() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_own_end_read_before_the_ctrl_c_is_reported_at_once() {
     let verified = own_end("result", json!({"summary": {"outcome": "verified"}}));
-    let later = [upon("flash.program"), verified];
+    let later = [upon("flash.program"), verified, pinged(END_READ)];
     let hub = Scripted::new(watching(&later, &[("flash.program", unanswered())])).await;
 
     let cut = hub
         .cut(
             &hub.program(&[]),
-            ("flash.program", 1),
+            (END_READ, 1),
             DRAIN_SETTLE,
             SIGNAL_MARGIN,
         )
@@ -1991,7 +1997,7 @@ async fn a_second_ctrl_c_during_a_flash_exits_9_flagged_at_once_with_stdout_stal
 
     let mut run = Stalled::start(&hub.on_hub(&hub.program(&[])), false, false);
     requested(&hub.requests, "flash.program", 1).await;
-    tokio::time::sleep(FILL_WAIT).await;
+    run.filled().await;
     run.interrupt();
     std::thread::sleep(SECOND_SIGNAL_GAP);
     run.interrupt();
@@ -2029,20 +2035,24 @@ async fn a_second_ctrl_c_during_a_text_flash_exits_9_at_once_with_stderr_stalled
     let (mut command, _data) = opi_command(&hub.on_hub(&hub.text_program()));
     own_process_group(&mut command);
     // Stderr never read, so the writer blocks on it
+    let (mut unread, writer) = std::io::pipe().unwrap();
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
+        .stderr(writer.try_clone().unwrap())
         .spawn()
         .unwrap();
+    // The command holds a write end too
+    drop(command);
     requested(&hub.requests, "flash.program", 1).await;
-    tokio::time::sleep(FILL_WAIT).await;
+    filled(writer).await;
     interrupt(&child);
     tokio::time::sleep(SECOND_SIGNAL_GAP).await;
     interrupt(&child);
     let exit = ended_within(&mut child, SIGNAL_MARGIN, "opi-cli").await;
     assert_eq!(exit, Some(9));
-    let stderr = stderr_of(&mut child);
+    let mut stderr = String::new();
+    unread.read_to_string(&mut stderr).unwrap();
     // Stall proven: the full pipe held the error line back
     assert!(!stderr.contains(SECOND_SIGNAL_LINE), "{stderr}");
 }
