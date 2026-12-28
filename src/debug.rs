@@ -75,23 +75,23 @@ async fn done(client: &Client, id: SessionId, name: &str, ack: &Ack) -> Result<R
         }
     };
     let (run_state, stop_reason) = state(status.as_ref())?;
+    let watchpoint = status.as_ref().and_then(|status| status.watchpoint_address);
     let human = match &status {
         Some(_) => format!(
             "{name}: done (operation {}); session {id} is {}{}\n",
             ack.operation_id,
             text(&run_state),
-            reason_text(&stop_reason)
+            reason_text(&stop_reason, watchpoint)
         ),
         None => format!("{name}: done (operation {})\n", ack.operation_id),
     };
-    Ok(Rendered {
-        json: json!({
-            "ack": Failure::encode(ack)?,
-            "run_state": run_state,
-            "stop_reason": stop_reason,
-        }),
-        human,
-    })
+    let mut json = json!({
+        "ack": Failure::encode(ack)?,
+        "run_state": run_state,
+        "stop_reason": stop_reason,
+    });
+    add_watchpoint(&mut json, watchpoint);
+    Ok(Rendered { json, human })
 }
 
 /// Run state and last stop reason, none while running
@@ -108,18 +108,18 @@ async fn stop_reason(client: &Client, flag: Option<SessionId>) -> Result<Rendere
 /// Session, run state and stop reason, as stop-reason prints them
 fn status_rendered(id: SessionId, status: &SessionStatus) -> Result<Rendered, Failure> {
     let (run_state, stop_reason) = state(Some(status))?;
-    Ok(Rendered {
-        human: format!(
-            "session {id} is {}{}\n",
-            text(&run_state),
-            reason_text(&stop_reason)
-        ),
-        json: json!({
-            "session_id": id.to_string(),
-            "run_state": run_state,
-            "stop_reason": stop_reason,
-        }),
-    })
+    let human = format!(
+        "session {id} is {}{}\n",
+        text(&run_state),
+        reason_text(&stop_reason, status.watchpoint_address)
+    );
+    let mut json = json!({
+        "session_id": id.to_string(),
+        "run_state": run_state,
+        "stop_reason": stop_reason,
+    });
+    add_watchpoint(&mut json, status.watchpoint_address);
+    Ok(Rendered { json, human })
 }
 
 /// Wait for the core to halt, reads only, the target is never changed
@@ -235,11 +235,21 @@ fn state(status: Option<&SessionStatus>) -> Result<(Value, Value), Failure> {
     ))
 }
 
-fn reason_text(stop_reason: &Value) -> String {
-    if stop_reason.is_null() {
-        String::new()
-    } else {
-        format!(", stopped by {}", text(stop_reason))
+/// Stop reason words, with the watchpoint address when the hub names it
+fn reason_text(stop_reason: &Value, watchpoint: Option<u64>) -> String {
+    match (stop_reason.as_str(), watchpoint) {
+        _ if stop_reason.is_null() => String::new(),
+        (Some("watchpoint"), Some(address)) => {
+            format!(", stopped by watchpoint at {address:#x}")
+        }
+        _ => format!(", stopped by {}", text(stop_reason)),
+    }
+}
+
+/// JSON member `watchpoint_address`, only when the hub sent one
+fn add_watchpoint(json: &mut Value, watchpoint: Option<u64>) {
+    if let (Some(object), Some(address)) = (json.as_object_mut(), watchpoint) {
+        object.insert("watchpoint_address".to_owned(), address.into());
     }
 }
 

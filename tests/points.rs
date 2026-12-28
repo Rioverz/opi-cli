@@ -5,10 +5,10 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use common::hub::{
-    TARGET, accepted, client, code, control_granted, controller, hub, next_tls, opi_at, stdout,
-    stub_status, tls_listener, unowned_session, url_of,
+    TARGET, accepted, client, code, control_granted, controller, hub, logging_hub, next_tls,
+    opi_at, stdout, stub_status, tls_listener, unowned_session, url_of,
 };
-use common::{document, opi};
+use common::{document, opi, temp_dir};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -180,6 +180,52 @@ async fn wp_set_sends_each_access_kind_as_given_and_bp_set_sends_hardware() {
             ),
         ]
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn wp_set_sends_the_length_only_with_len() {
+    let (url, calls) = recording_server().await;
+    for len in [Some("1"), Some("8"), None] {
+        let mut args = vec!["--json", "wp", "set", "4096", "--access", "write"];
+        args.extend(len.map(|len| ["--len", len]).into_iter().flatten());
+        let output = opi_at(&url, &args).await;
+        assert_eq!(code(&output), Some(0), "{len:?}: {output:?}");
+    }
+
+    let calls = calls.lock().unwrap().clone();
+    let lengths: Vec<Option<&Value>> = calls
+        .iter()
+        .map(|(_, params)| params.get("length"))
+        .collect();
+    assert_eq!(lengths, [Some(&json!(1)), Some(&json!(8)), None]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn wp_set_reaches_the_worker_with_its_len_and_one_word_without_it() {
+    let dir = temp_dir();
+    let log = dir.path().join("commands.log");
+    let hub = logging_hub("pinned-comparators", &log).await;
+    let url = url_of(&hub);
+    unowned_session(&url, TARGET, None, true).await;
+
+    for args in [
+        &["wp", "set", "0x20000000", "--access", "write", "--len", "1"][..],
+        &["wp", "set", "0x20000004", "--access", "write"][..],
+    ] {
+        let output = opi_at(&url, args).await;
+        assert_eq!(code(&output), Some(0), "{args:?}: {output:?}");
+    }
+    let commands = std::fs::read_to_string(&log).unwrap();
+    for line in [
+        "watchpoint_set 536870912 write 1",
+        "watchpoint_set 536870916 write 4",
+    ] {
+        assert!(
+            commands.lines().any(|logged| logged == line),
+            "{line}: {commands}"
+        );
+    }
+    hub.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

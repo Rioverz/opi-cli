@@ -754,6 +754,9 @@ Options:
       --client-id <NAME>
           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
 
+      --len <LEN>
+          Bytes to watch: 1, 2, 4 or a larger power of two the chip allows; the address must be a multiple of it [default: 4]
+
   -h, --help
           Print help (see a summary with '-h')
 

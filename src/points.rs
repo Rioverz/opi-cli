@@ -32,14 +32,18 @@ pub async fn breakpoint(client: &Client, verb: &BpVerb) -> Result<Rendered, Fail
 
 /// Run wp command
 pub async fn watchpoint(client: &Client, verb: &WpVerb) -> Result<Rendered, Failure> {
-    let (access, at) = match verb {
-        WpVerb::Set { at, access } => (Some(*access), at),
-        WpVerb::Clear { at } => (None, at),
+    let (access, len, at) = match verb {
+        WpVerb::Set { at, access, len } => (Some(*access), *len, at),
+        WpVerb::Clear { at } => (None, None, at),
     };
     let AddressArg { address, session } = at;
     let id = pick(client, session.session).await?;
     let leased = lease::with_control(client, id, async |session: &Session<'_>| match access {
-        Some(access) => session.set_watchpoint(*address, wire(access)).await,
+        Some(access) => {
+            session
+                .set_watchpoint_with_length(*address, len, wire(access))
+                .await
+        }
         None => session.clear_watchpoint(*address).await,
     })
     .await?;
