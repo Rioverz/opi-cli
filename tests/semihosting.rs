@@ -988,6 +988,32 @@ async fn a_reader_closing_stdout_ends_9_stdout_closed() {
     assert!(!err.contains("panicked"), "{err}");
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stdout_that_cannot_be_written_is_no_reader_that_left() {
+    // The last answer stays, so the text never ends
+    let url = stub(vec![read_answer(TICK, "stdout", TICK_NEXT, 0, None)]).await;
+    let words = ["--hub", &url, "semihosting", "--session", STUB_SESSION];
+    assert_eq!(common::told_on_a_full_disk(&words).await, Some(USAGE));
+    assert_eq!(
+        common::exit_with_both_streams_full(&words).await,
+        Some(USAGE)
+    );
+}
+
+/// The end document is the only write; a firmware failure keeps its exit
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_end_document_that_cannot_be_written_is_told() {
+    let failed = json!({"success": false, "exit_status": 3});
+    for (firmware, exit) in [(success(), USAGE), (failed, FIRMWARE_FAILED)] {
+        let url = stub(vec![read_answer("", "stdout", 0, 0, Some(firmware))]).await;
+        let session = ["semihosting", "--session", STUB_SESSION];
+        let words = [&["--json", "--hub", &url][..], &session].concat();
+        assert_eq!(common::told_on_a_full_disk(&words).await, Some(exit));
+    }
+}
+
 // A session attached without the flag
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_session_attached_without_the_flag_gives_the_attach_hint_and_exit_2() {

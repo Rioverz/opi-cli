@@ -83,7 +83,7 @@ async fn every_session_command_acts_on_the_variables_session_and_the_flag_wins()
     let dir = temp_dir();
     let image = image(dir.path());
     let image = image.to_str().unwrap();
-    let commands: [&[&str]; 24] = [
+    let commands: [&[&str]; 25] = [
         &["session", "status"],
         &["session", "capabilities"],
         &["session", "detach"],
@@ -104,6 +104,7 @@ async fn every_session_command_acts_on_the_variables_session_and_the_flag_wins()
         &["wp", "set", RAM, "--access", "write"],
         &["wp", "clear", RAM],
         &["flash", "program", image, "--base-address", FLASH],
+        &["flash", "verify", image, "--base-address", FLASH],
         &["flash", "erase", "--yes"],
         &["control", "force", "--reason", "r", "--yes"],
         &["semihosting"],

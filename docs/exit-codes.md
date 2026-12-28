@@ -6,7 +6,7 @@ Generated from `src/exit_codes.rs` (`TABLE`); do not edit by hand.
 |---|---|---|
 | 0 | `ok` | the command did what it was asked |
 | 1 | `internal` | an internal error, or an error code this build does not know |
-| 2 | `usage` | bad flags or parameters, or a confirmation needed but not given |
+| 2 | `usage` | bad flags or parameters, a confirmation needed but not given, or, for `opi rtt` and `opi semihosting`, stdout cannot be written |
 | 3 | `hub` | no opi-hub, the connection closed, the hub stopped during a call, the hub speaks another version, or an OPI release could not be reached or did not match its checksum |
 | 4 | `probe` | the probe was lost or not found, or the target's identity is unknown |
 | 5 | `state` | the target or session is not in a state that allows the command, a running opi-hub refuses it, or an update was refused or failed |

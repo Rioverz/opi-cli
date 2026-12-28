@@ -240,12 +240,12 @@
         "next": "string",
         "probes": [
           {
+            "access": "string",
             "attaching": "boolean",
             "kind": "string",
             "selector": "string",
             "serial": "string",
-            "session": "null",
-            "state": "string"
+            "session_id": "null"
           }
         ],
         "status": "string"
@@ -363,6 +363,62 @@
       }
     }
   },
+  "opi flash verify": {
+    "cases": [
+      "scripted worker, success scenario, one session attached"
+    ],
+    "document": {
+      "ok": "boolean",
+      "result": {
+        "affected_address": "number",
+        "affected_region": "string",
+        "bytes_written": "number",
+        "operation_id": "number",
+        "outcome": "string"
+      },
+      "schema": "string"
+    },
+    "lines": {
+      "flash.progress": {
+        "method": "string",
+        "params": {
+          "bytes_done": "number",
+          "event_seq": "number",
+          "operation_id": "number",
+          "session_id": "string",
+          "stage": "string",
+          "time_ms": "number",
+          "total_bytes": "number"
+        }
+      },
+      "session.operation": {
+        "method": "string",
+        "params": {
+          "duration_ms?": "number",
+          "event_seq": "number",
+          "operation": {
+            "kind": "string",
+            "operation_id": "number"
+          },
+          "origin": {
+            "client_id": "string",
+            "connection_id": "number",
+            "kind": "string"
+          },
+          "phase": "string",
+          "session_id": "string",
+          "summary": {
+            "base_address?": "number",
+            "bytes_written?": "number",
+            "format?": "string",
+            "image_bytes?": "number",
+            "outcome?": "string"
+          },
+          "time_ms": "number"
+        }
+      }
+    }
+  },
   "opi gdb": {
     "cases": [
       "scripted worker, success scenario, one session attached"
@@ -370,14 +426,22 @@
     "document": {
       "ok": "boolean",
       "result": {
+        "chip_erase_step_ms": "number",
         "controller": "null",
         "detached_reason": "null",
+        "erase_all_regions": [
+          {
+            "end": "number",
+            "erasable": "boolean",
+            "name?": "string",
+            "start": "number"
+          }
+        ],
         "flash_step_ms": "number",
         "gdb_address": "string",
         "gdb_port_fallback": "boolean",
         "observers": "number",
         "probe": {
-          "connection_state": "string",
           "kind": "string",
           "selector": "string",
           "serial": "string"
@@ -538,7 +602,6 @@
         "params": {
           "first_event_seq": "number",
           "probe": {
-            "connection_state": "string",
             "kind": "string",
             "selector": "string",
             "serial": "string"
@@ -591,16 +654,16 @@
       "result": {
         "probes": [
           {
-            "board_revision": "null",
+            "access": "string",
+            "attaching": "boolean",
             "capabilities": [
               "string"
             ],
-            "connection_state": "string",
             "firmware_version": "string",
             "kind": "string",
             "selector": "string",
             "serial": "string",
-            "target_voltage_mv": "null"
+            "session_id": "null"
           }
         ]
       },
@@ -726,6 +789,7 @@
       "result": {
         "operation_id": "number",
         "status": {
+          "chip_erase_step_ms": "number",
           "controller": {
             "client_id": "string",
             "connection_id": "number",
@@ -733,12 +797,19 @@
             "role": "string"
           },
           "detached_reason": "null",
+          "erase_all_regions": [
+            {
+              "end": "number",
+              "erasable": "boolean",
+              "name?": "string",
+              "start": "number"
+            }
+          ],
           "flash_step_ms": "number",
           "gdb_address": "string",
           "gdb_port_fallback": "boolean",
           "observers": "number",
           "probe": {
-            "connection_state": "string",
             "kind": "string",
             "selector": "string",
             "serial": "string"
@@ -807,14 +878,22 @@
       "result": {
         "sessions": [
           {
+            "chip_erase_step_ms": "number",
             "controller": "null",
             "detached_reason": "null",
+            "erase_all_regions": [
+              {
+                "end": "number",
+                "erasable": "boolean",
+                "name?": "string",
+                "start": "number"
+              }
+            ],
             "flash_step_ms": "number",
             "gdb_address": "string",
             "gdb_port_fallback": "boolean",
             "observers": "number",
             "probe": {
-              "connection_state": "string",
               "kind": "string",
               "selector": "string",
               "serial": "string"
@@ -842,14 +921,22 @@
     "document": {
       "ok": "boolean",
       "result": {
+        "chip_erase_step_ms": "number",
         "controller": "null",
         "detached_reason": "null",
+        "erase_all_regions": [
+          {
+            "end": "number",
+            "erasable": "boolean",
+            "name?": "string",
+            "start": "number"
+          }
+        ],
         "flash_step_ms": "number",
         "gdb_address": "string",
         "gdb_port_fallback": "boolean",
         "observers": "number",
         "probe": {
-          "connection_state": "string",
           "kind": "string",
           "selector": "string",
           "serial": "string"
@@ -957,6 +1044,7 @@
           "event_seq": "number",
           "session_id": "string",
           "status": {
+            "chip_erase_step_ms": "number",
             "controller": {
               "one of": [
                 "null",
@@ -969,12 +1057,19 @@
               ]
             },
             "detached_reason": "null",
+            "erase_all_regions": [
+              {
+                "end": "number",
+                "erasable": "boolean",
+                "name?": "string",
+                "start": "number"
+              }
+            ],
             "flash_step_ms": "number",
             "gdb_address": "null|string",
             "gdb_port_fallback": "boolean",
             "observers": "number",
             "probe": {
-              "connection_state": "string",
               "kind": "string",
               "selector": "string",
               "serial": "string"
@@ -1014,14 +1109,22 @@
                 "watchpoints": "boolean"
               },
               "status": {
+                "chip_erase_step_ms": "number",
                 "controller": "null",
                 "detached_reason": "null",
+                "erase_all_regions": [
+                  {
+                    "end": "number",
+                    "erasable": "boolean",
+                    "name?": "string",
+                    "start": "number"
+                  }
+                ],
                 "flash_step_ms": "number",
                 "gdb_address": "string",
                 "gdb_port_fallback": "boolean",
                 "observers": "number",
                 "probe": {
-                  "connection_state": "string",
                   "kind": "string",
                   "selector": "string",
                   "serial": "string"

@@ -285,6 +285,11 @@ async fn on_one_scripted_session(results: &mut Results, dir: &Path) {
             &["flash", "program", image, "--base-address", FLASH][..],
         ),
         (
+            "opi flash verify",
+            on_session,
+            &["flash", "verify", image, "--base-address", FLASH][..],
+        ),
+        (
             "opi flash erase",
             on_session,
             &["flash", "erase", "--yes"][..],

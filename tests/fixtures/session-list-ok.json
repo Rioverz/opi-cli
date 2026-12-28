@@ -3,14 +3,27 @@
   "result": {
     "sessions": [
       {
+        "chip_erase_step_ms": 300000,
         "controller": null,
         "detached_reason": null,
+        "erase_all_regions": [
+          {
+            "end": 134348800,
+            "erasable": true,
+            "start": 134217728
+          },
+          {
+            "end": 536836624,
+            "erasable": false,
+            "name": "OTP",
+            "start": 536836096
+          }
+        ],
         "flash_step_ms": 4000,
         "gdb_address": "127.0.0.1:<port>",
         "gdb_port_fallback": false,
         "observers": 0,
         "probe": {
-          "connection_state": "in_use",
           "kind": "cmsis_dap",
           "selector": "scripted-probe",
           "serial": "SCRIPTED"

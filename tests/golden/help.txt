@@ -754,6 +754,9 @@ Options:
       --client-id <NAME>
           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
 
+      --len <LEN>
+          Bytes to watch: 1, 2, 4 or a larger power of two the chip allows; the address must be a multiple of it [default: 4]
+
   -h, --help
           Print help (see a summary with '-h')
 
@@ -782,7 +785,8 @@ Usage: opi flash [OPTIONS] <COMMAND>
 
 Commands:
   program  Write an image to the target's flash; prints its events, then the result
-  erase    Erase the target's main flash; asks first
+  verify   Compare the target's flash with an image, write nothing
+  erase    Erase the target's main flash, a range of it or all flash; asks first
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
@@ -806,7 +810,7 @@ Options:
           Possible values:
           - elf: An ELF file
           - hex: An Intel HEX file
-          - raw: Raw bytes, written from --base-address
+          - raw: Raw bytes, starting at --base-address
 
       --json
           Print one JSON document on stdout; everything else goes to stderr
@@ -823,6 +827,65 @@ Options:
       --restore-unwritten
           Keep the bytes the image does not write. A program erases every sector the image touches, whole; this reads the rest of those sectors first and writes it back. Halt the core first if the firmware writes flash. A target whose flash erases only the whole chip refuses it before anything is erased
 
+      --preverify
+          Compare each sector with the image first, and skip the sectors that already match
+
+      --chip-erase
+          Erase the whole chip first, flash outside the image too; asks first
+
+      --skip-section <NAME>
+          Do not write this ELF section, unless it shares a load segment with one that is written; repeat it for more
+
+      --disable-double-buffering
+          Try this when programming fails with timeouts
+
+      --halt
+          Leave the core halted at the reset vector; default: the image runs
+
+      --yes
+          Do not ask: yes to a failed target check, and to --chip-erase
+
+      --session <ID>
+          The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+$ opi flash verify --help
+Compare the target's flash with an image, write nothing
+
+Exits 8 if they differ. Bytes outside the image are not compared, except on chips that flash with their own sequence (such as GD32H7): there other data in the same flash page also gives `verify_failed`. On some chips the compare resets the core, leaves it halted or overwrites target RAM. A warning then says so. A verify that only reads flash leaves the core as it was
+
+Usage: opi flash verify [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>
+          The image file: .elf, .hex, or .bin as raw
+
+Options:
+      --format <FORMAT>
+          The image's format; default: from the file's extension
+
+          Possible values:
+          - elf: An ELF file
+          - hex: An Intel HEX file
+          - raw: Raw bytes, starting at --base-address
+
+      --json
+          Print one JSON document on stdout; everything else goes to stderr
+
+      --base-address <ADDRESS>
+          Where a raw image starts, decimal or 0x hex; needed for raw
+
+      --client-id <NAME>
+          The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+
+      --skip-section <NAME>
+          Do not compare this ELF section, unless it shares a load segment with one that is compared; repeat it for more
+
       --yes
           Accept a failed target check without asking
 
@@ -836,15 +899,18 @@ Options:
           Print version
 
 $ opi flash erase --help
-Erase the target's main flash; asks first
+Erase the target's main flash, a range of it or all flash; asks first
 
 Usage: opi flash erase [OPTIONS]
 
 Options:
+      --all               Erase every flash region, data flash and second banks too
       --json              Print one JSON document on stdout; everything else goes to stderr
+      --start <ADDRESS>   Erase only the sectors from this address, decimal or 0x hex
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+      --end <ADDRESS>     Where the range ends: the first address after it
       --yes               Do not ask: yes to the erase and to a failed target check
       --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
-      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
 
@@ -887,6 +953,7 @@ Options:
       --channel <N>                  The up channel to read; repeat it to read several, each line then starts with its channel [default: 0]
       --client-id <NAME>             The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
       --from <latest|oldest|OFFSET>  Where to start: latest for what comes next, oldest for what opi-hub kept, or a byte offset [default: latest]
+      --raw                          Write the channel's bytes to stdout as they are, for a binary stream such as defmt
       --input                        Also send stdin to the target; takes control for the run
       --down-channel <N>             The down channel stdin goes to; default: --channel, required with several
       --elf <FILE>                   The image's ELF, which gives the control block address; no RAM scan

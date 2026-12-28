@@ -850,6 +850,57 @@ async fn an_erase_refused_for_a_failing_user_file_asks_the_erase_question_first_
     hub.shutdown().await;
 }
 
+/// The region list and the settings line show with --yes and in the refusal
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_or_chip_erase_names_its_regions_with_yes_and_when_refused() {
+    let dir = temp_dir();
+    let log = dir.path().join("commands.log");
+    let hub = logging_hub("success", &log).await;
+    let url = url_of(&hub);
+    unowned_session(&url, TARGET, None, true).await;
+    let file = image(dir.path());
+    let program = [
+        "flash",
+        "program",
+        file.to_str().unwrap(),
+        "--base-address",
+        FLASH,
+        "--chip-erase",
+    ];
+    for (words, command) in [
+        (&["flash", "erase", "--all"][..], "flash_erase"),
+        (&program[..], "flash_program"),
+    ] {
+        let parts = [
+            "0x08000000..0x08020000; it cannot be undone",
+            "does not clear 0x1fff7800..0x1fff7a10 (OTP)",
+            "can also erase chip settings",
+        ];
+        let before = log_lines(&log).len();
+        let output = opi_at(&url, &[&["--json"], words].concat()).await;
+        assert_eq!(code(&output), Some(2), "{output:?}");
+        let refused = document(&output);
+        let message = refused["error"]["message"].as_str().unwrap();
+        for part in parts {
+            assert!(message.contains(part), "{part:?} not in {message}");
+        }
+        assert_eq!(flash_commands(&log, before), Vec::<String>::new());
+
+        let output = opi_at(&url, &[words, &["--yes"]].concat()).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        let text = stderr(&output);
+        for part in parts {
+            assert_eq!(text.matches(part).count(), 1, "{part:?} in {text}");
+        }
+        let sent = flash_commands(&log, before);
+        assert!(
+            sent.iter().any(|line| line.starts_with(command)),
+            "{sent:?}"
+        );
+    }
+    hub.shutdown().await;
+}
+
 /// Scripted -32019 user file refusal with its own message
 fn user_file_refusal(message: &str) -> Value {
     json!({"error": {"code": -32019, "message": message, "data": {
@@ -1119,6 +1170,13 @@ impl Scripted {
         Self::args(&words, extra)
     }
 
+    /// Args of a flash verify of the image, then extra
+    fn verify<'a>(&'a self, extra: &[&'a str]) -> Vec<&'a str> {
+        let mut words = self.program(extra);
+        words[2] = "verify";
+        words
+    }
+
     /// Args of a text flash program of the image, no --json
     fn text_program(&self) -> Vec<&str> {
         let mut words = self.program(&[]);
@@ -1274,6 +1332,8 @@ async fn cut_erase_with(end: Value) -> Cut {
 /// Message of a flash cancelled before writing began
 const CANCELLED_UNCHANGED: &str =
     "the flash was cancelled before writing began; the target is unchanged";
+/// Start of either note after the Ctrl-C
+const CUT_NOTE: &str = "opi: note: Ctrl-C came after";
 /// Note of a flash that completed after the Ctrl-C
 const COMPLETED_NOTE: &str = "opi: note: Ctrl-C came after writing began and the flash completed";
 /// Start of the message of a failed end after the Ctrl-C
@@ -1316,11 +1376,12 @@ fn assert_verified(cut: &Cut) {
 
 /// Document of a flash a signal ended before its request
 fn assert_interrupted(exit: Option<i32>, document: &Value) {
-    assert_eq!(exit, Some(0), "{document}");
-    assert_eq!(document["ok"], true, "{document}");
+    assert_eq!(exit, Some(10), "{document}");
+    assert_eq!(document["ok"], false, "{document}");
+    let error = &document["error"];
+    assert_eq!(error["name"], "interrupted", "{document}");
     assert_eq!(
-        document["result"],
-        json!({"ended": "interrupted"}),
+        error["message"], "flash interrupted: nothing was flashed",
         "{document}"
     );
 }
@@ -1434,6 +1495,7 @@ async fn ctrl_c_after_the_request_with_a_verify_failed_end_exits_8() {
     let (_, cut) = cut_with(&after_close("result", summary)).await;
 
     assert_eq!(cut.exit, Some(8), "{}", cut.document);
+    assert!(!cut.stderr.contains(CUT_NOTE), "{}", cut.stderr);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1819,7 +1881,7 @@ async fn a_late_end_after_progress_inside_the_restarted_bound_is_reported() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn ctrl_c_while_taking_control_ends_interrupted_exit_0() {
+async fn ctrl_c_while_taking_control_ends_interrupted_exit_10() {
     let hub = Scripted::new(acquire_unanswered()).await;
 
     let args = hub.program(&[]);
@@ -1832,7 +1894,7 @@ async fn ctrl_c_while_taking_control_ends_interrupted_exit_0() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn ctrl_c_between_a_refused_send_and_the_resend_ends_interrupted_exit_0() {
+async fn ctrl_c_between_a_refused_send_and_the_resend_ends_interrupted_exit_10() {
     let hub = Scripted::new(flash_answers(&[
         ("session.acquire_control", unanswered()),
         ("flash.program", user_file_refusal("first refusal")),
@@ -1849,7 +1911,7 @@ async fn ctrl_c_between_a_refused_send_and_the_resend_ends_interrupted_exit_0() 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn ctrl_c_while_an_erase_takes_control_ends_interrupted_exit_0() {
+async fn ctrl_c_while_an_erase_takes_control_ends_interrupted_exit_10() {
     let hub = Scripted::new(acquire_unanswered()).await;
 
     let args = Scripted::erase(&["--yes"]);
@@ -1861,7 +1923,40 @@ async fn ctrl_c_while_an_erase_takes_control_ends_interrupted_exit_0() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn ctrl_c_while_connecting_ends_a_flash_interrupted_exit_0() {
+async fn ctrl_c_while_picking_the_session_ends_interrupted_exit_10() {
+    for method in ["session.list", "session.status"] {
+        for erase in [false, true] {
+            let mut answers = session_answers();
+            answers.insert(0, (method, unanswered()));
+            let hub = Scripted::new(answers).await;
+
+            let args = if erase {
+                Scripted::erase(&["--yes"])
+            } else {
+                hub.program(&["--yes"])
+            };
+            let (exit, document) = hub.interrupted_at(&args, method, 1).await;
+            assert_interrupted(exit, &document);
+            assert_eq!(hub.count("session.acquire_control"), 0, "{method}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ctrl_c_while_the_image_goes_up_ends_interrupted_exit_10() {
+    let mut answers = session_answers();
+    answers.insert(0, ("upload.append", unanswered()));
+    let hub = Scripted::new(answers).await;
+
+    let args = hub.program(&["--yes"]);
+    let (exit, document) = hub.interrupted_at(&args, "upload.append", 1).await;
+    assert_interrupted(exit, &document);
+    assert_eq!(hub.count("session.acquire_control"), 0);
+    assert_eq!(hub.count("flash.program"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ctrl_c_while_connecting_ends_a_flash_interrupted_exit_10() {
     let hub = Scripted::new(vec![("hub.negotiate", unanswered())]).await;
 
     let (exit, document) = hub
@@ -2028,7 +2123,7 @@ async fn cut_at_question(args: &[&str], what: &str) -> (Option<i32>, Value) {
 
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn ctrl_c_at_the_user_file_question_ends_interrupted_exit_0_at_once() {
+async fn ctrl_c_at_the_user_file_question_ends_interrupted_exit_10_at_once() {
     let refused = ("flash.program", user_file_refusal("first refusal"));
     let hub = Scripted::new(flash_answers(&[refused])).await;
 
@@ -2040,7 +2135,19 @@ async fn ctrl_c_at_the_user_file_question_ends_interrupted_exit_0_at_once() {
 
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn ctrl_c_at_the_erase_question_ends_interrupted_exit_0_at_once() {
+async fn ctrl_c_at_the_chip_erase_question_ends_interrupted_exit_10_at_once() {
+    let hub = Scripted::new(session_answers()).await;
+
+    let words = hub.on_hub(&hub.program(&["--chip-erase"]));
+    let (exit, document) = cut_at_question(&words, "This chip erase of").await;
+    assert_interrupted(exit, &document);
+    assert_eq!(hub.count("session.acquire_control"), 0);
+    assert_eq!(hub.count("flash.program"), 0);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ctrl_c_at_the_erase_question_ends_interrupted_exit_10_at_once() {
     let hub = Scripted::new(session_answers()).await;
 
     let what = "This erases the main flash of";
@@ -2097,4 +2204,304 @@ async fn a_whole_chip_erase_refusal_of_restore_unwritten_shows_the_hubs_reason()
         assert_eq!(programs.len(), 1, "{programs:?}");
         assert_eq!(programs[0]["restore_unwritten"], true, "{programs:?}");
     }
+}
+
+/// Stderr line of a session whose named target has another core than the chip
+const CORE_MISMATCH_LINE: &str = "identity warning: core_mismatch";
+
+/// Scripted answers of a flash on a session whose target carries this identity warning
+fn flash_answers_warned(
+    warning: &Value,
+    more: &[(&'static str, Value)],
+) -> Vec<(&'static str, Value)> {
+    let mut answers = flash_answers(more);
+    for (method, answer) in &mut answers {
+        let status = match *method {
+            "session.list" => &mut answer["result"]["sessions"][0],
+            "session.status" => &mut answer["result"],
+            _ => continue,
+        };
+        status["target"]["identity_warning"] = warning.clone();
+    }
+    answers
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_flash_under_a_core_mismatch_warns_once_on_stderr_and_still_runs() {
+    let verified = ("flash.program", flash_answer("verified", &[]));
+    let erased = ("flash.erase", flash_answer("erased", &[]));
+    let compared = ("flash.verify", flash_answer("verified", &[]));
+    for json in [true, false] {
+        for (warning, shown) in [
+            (json!("core_mismatch"), 1),
+            (json!("identity_unverified"), 0),
+            (Value::Null, 0),
+        ] {
+            let more = [verified.clone(), erased.clone(), compared.clone()];
+            let hub = Scripted::new(flash_answers_warned(&warning, &more)).await;
+            for (mut words, method) in [
+                (hub.program(&["--yes"]), "flash.program"),
+                (Scripted::erase(&["--yes"]), "flash.erase"),
+                (hub.verify(&[]), "flash.verify"),
+            ] {
+                words.retain(|word| json || *word != "--json");
+                let output = opi(&hub.on_hub(&words), &[]);
+                assert_eq!(code(&output), Some(0), "{method} {warning}: {output:?}");
+                assert_eq!(hub.count(method), 1, "{method} {warning}");
+                let text = stderr(&output);
+                let warned = text
+                    .lines()
+                    .filter(|line| line.ends_with(CORE_MISMATCH_LINE))
+                    .count();
+                assert_eq!(warned, shown, "{method} {warning}: {text}");
+                assert!(
+                    !String::from_utf8_lossy(&output.stdout).contains(CORE_MISMATCH_LINE),
+                    "{method} {warning}: {output:?}"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_core_mismatch_is_told_before_the_flash_is_confirmed_or_answered() {
+    let mismatch = json!("core_mismatch");
+    let place = |text: &str, part: &str| text.lines().position(|line| line.contains(part));
+
+    // Test stdin is no terminal, so the erase stops at its question
+    let hub = Scripted::new(flash_answers_warned(&mismatch, &[])).await;
+    let output = opi(&hub.on_hub(&["flash", "erase"]), &[]);
+    assert_eq!(code(&output), Some(2), "{output:?}");
+    assert_eq!(hub.count("flash.erase"), 0);
+    let text = stderr(&output);
+    let warned = place(&text, CORE_MISMATCH_LINE);
+    assert!(warned.is_some(), "{text}");
+    assert!(warned < place(&text, "no terminal to ask on"), "{text}");
+
+    // The hub refuses the program: its answer comes after the warning
+    let refused = ("flash.program", user_file_refusal("first refusal"));
+    let hub = Scripted::new(flash_answers_warned(&mismatch, &[refused])).await;
+    let output = opi(&hub.on_hub(&hub.text_program()), &[]);
+    assert_eq!(code(&output), Some(2), "{output:?}");
+    let text = stderr(&output);
+    let warned = place(&text, CORE_MISMATCH_LINE);
+    assert!(warned.is_some(), "{text}");
+    assert!(warned < place(&text, "no terminal to ask on"), "{text}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_erase_of_all_flash_or_a_range_tells_a_core_mismatch_after_its_flash_line() {
+    let hub = Scripted::new(flash_answers_warned(&json!("core_mismatch"), &[])).await;
+    for area in [
+        &["--all"][..],
+        &["--start", "0x08000000", "--end", "0x08000800"],
+    ] {
+        // Test stdin is no terminal, so the erase stops at its question
+        let output = opi(&hub.on_hub(&[&["flash", "erase"], area].concat()), &[]);
+        assert_eq!(code(&output), Some(2), "{area:?}: {output:?}");
+        let text = stderr(&output);
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(lines[0].contains(" -> "), "{area:?}: {text}");
+        assert!(lines[1].ends_with(CORE_MISMATCH_LINE), "{area:?}: {text}");
+        assert!(text.contains("no terminal to ask on"), "{area:?}: {text}");
+    }
+    assert_eq!(hub.count("flash.erase"), 0);
+}
+
+/// Start of the message of a verify cut before its end is known
+const VERIFY_INTERRUPTED: &str = "the verify was interrupted after its request was sent; nothing was written to flash, but the core may be reset or halted.";
+
+/// Verify answered with outcome and two warnings, JSON then text run
+async fn verify_answering(outcome: &str) -> (Scripted, [Output; 2]) {
+    let answer = flash_answer(outcome, &[FIRST_WARNING, SECOND_WARNING]);
+    let hub = Scripted::new(flash_answers(&[("flash.verify", answer)])).await;
+    let words = hub.verify(&[]);
+    let runs = [&words[..], &words[1..]].map(|words| opi(&hub.on_hub(words), &[]));
+    (hub, runs)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_verify_that_matches_exits_0_and_asks_for_no_write() {
+    let (hub, [json_run, text_run]) = verify_answering("verified").await;
+    for output in [&json_run, &text_run] {
+        assert_eq!(code(output), Some(0), "{output:?}");
+        assert_eq!(warning_lines(output), hub_warning_lines(), "{output:?}");
+    }
+    let result = lines(&json_run).pop().unwrap();
+    assert_eq!(result["result"]["outcome"], "verified", "{result}");
+    let shown = String::from_utf8(text_run.stdout).unwrap();
+    assert!(
+        shown.starts_with("flash verify: verified (operation "),
+        "{shown}"
+    );
+    let asked = params_of(&hub.requests, "flash.verify");
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    for verify in &asked {
+        assert!(verify.get("accept_failed_checks").is_none(), "{verify}");
+        assert_eq!(verify["base_address"], 0x0800_0000, "{verify}");
+        assert_eq!(verify["upload"], common::hub::STUB_UPLOAD, "{verify}");
+    }
+    for method in ["flash.program", "flash.erase"] {
+        assert_eq!(hub.count(method), 0, "{method}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_verify_that_differs_exits_8_says_so_and_shows_each_warning() {
+    let (_, [json_run, text_run]) = verify_answering("verify_failed").await;
+    let differs = "the target's flash does not match the image; nothing was written";
+    for output in [&json_run, &text_run] {
+        assert_eq!(code(output), Some(8), "{output:?}");
+        assert_eq!(warning_lines(output), hub_warning_lines(), "{output:?}");
+    }
+    let error = &lines(&json_run).pop().unwrap()["error"];
+    assert_eq!(error["name"], "verify_failed", "{error}");
+    assert_eq!(error["message"], differs, "{error}");
+    assert!(stderr(&text_run).contains(differs), "{text_run:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_verify_with_no_usable_image_exits_2_and_sends_nothing() {
+    let hub = Scripted::new(flash_answers(&[])).await;
+    let dir = temp_dir();
+    let text = dir.path().join("image.txt");
+    std::fs::write(&text, [0_u8; 4]).unwrap();
+    let missing = dir.path().join("missing.hex");
+    for (file, name) in [
+        (hub.file.as_str(), "usage"),
+        (text.to_str().unwrap(), "usage"),
+        (missing.to_str().unwrap(), "unreadable_file"),
+    ] {
+        let words = Scripted::args(&["flash", "verify", file], &[]);
+        let output = opi(&hub.on_hub(&words), &[]);
+        assert_eq!(code(&output), Some(2), "{file}: {output:?}");
+        assert_eq!(document(&output)["error"]["name"], name, "{file}");
+    }
+    assert_eq!(hub.count("flash.verify"), 0);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_verify_refused_for_a_failing_user_file_asks_and_with_yes_resends_it_accepted() {
+    use std::io::Write;
+
+    let answers = || {
+        flash_answers(&[
+            ("flash.verify", user_file_refusal("first refusal")),
+            ("flash.verify", flash_answer("verified", &[])),
+        ])
+    };
+    let hub = Scripted::new(answers()).await;
+    let (mut command, _data) = opi_command(&hub.on_hub(&hub.verify(&[])));
+    let (leader, follower) = common::terminal_stdin();
+    command.stdin(follower);
+    std::fs::File::from(leader.try_clone().unwrap())
+        .write_all(b"n\n")
+        .unwrap();
+    let output = command.output().unwrap();
+    drop(leader);
+    assert_eq!(code(&output), Some(2), "{output:?}");
+    let question =
+        "Verify anyway? The answer may be wrong if the target file does not fit this chip. [y/N] ";
+    assert!(stderr(&output).contains(question), "{output:?}");
+    assert_eq!(hub.count("flash.verify"), 1);
+
+    let hub = Scripted::new(answers()).await;
+    let output = opi(&hub.on_hub(&hub.verify(&["--yes"])), &[]);
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let asked = params_of(&hub.requests, "flash.verify");
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[0].get("accept_failed_checks").is_none(), "{asked:?}");
+    assert_eq!(
+        asked[1]["accept_failed_checks"],
+        json!({"target": TARGET, "checks": ["regions_overlap"]}),
+        "{asked:?}"
+    );
+}
+
+/// Verify run cut by a Ctrl-C after its request, the watch sending later
+async fn cut_verify_with(later: &[Value]) -> Cut {
+    let hub = Scripted::new(watching(later, &[("flash.verify", unanswered())])).await;
+    let at = ("flash.verify", 1);
+    hub.cut(&hub.verify(&[]), at, Duration::ZERO, SIGNAL_MARGIN)
+        .await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ctrl_c_during_a_verify_reports_its_end_in_the_words_of_a_verify() {
+    let failed = json!({"error": {"code": "synthetic", "action": "check_target",
+        "target_state_uncertain": true}});
+    let differs = json!({"summary": {"outcome": "verify_failed"}});
+    let note = "opi: note: Ctrl-C came after the verify began and it completed";
+    for (phase, more, exit, message) in [
+        (
+            "cancelled",
+            json!({}),
+            10,
+            "the verify was cancelled before it began; the target is unchanged",
+        ),
+        (
+            "result",
+            differs,
+            8,
+            "the target's flash does not match the image; nothing was written",
+        ),
+        (
+            "result",
+            failed,
+            9,
+            "the verify failed after the interrupt: synthetic; nothing was written to flash",
+        ),
+    ] {
+        let end = flash_operation("flash.verify", phase, own_connection(), more);
+        let cut = cut_verify_with(&[upon(FLASH_CLOSED), end]).await;
+        assert_eq!(cut.exit, Some(exit), "{}", cut.document);
+        let told = cut.document["error"]["message"].as_str().unwrap();
+        assert!(told.starts_with(message), "{told}");
+        // A compare that ended may have lost a warning, the others did not end
+        assert_eq!(cut.stderr.contains(note), exit == 8, "{}", cut.stderr);
+    }
+
+    let summary = json!({"summary": {"outcome": "verified"}});
+    let end = flash_operation("flash.verify", "result", own_connection(), summary);
+    let cut = cut_verify_with(&[upon(FLASH_CLOSED), end]).await;
+    assert_verified(&cut);
+    assert!(cut.stderr.contains(note), "{}", cut.stderr);
+
+    let cut = cut_verify_with(&[upon(FLASH_CLOSED), closing()]).await;
+    assert_eq!(cut.exit, Some(9), "{}", cut.document);
+    assert_unknown(&cut.document, VERIFY_INTERRUPTED);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_verify_whose_reply_never_comes_exits_9_and_says_nothing_was_written() {
+    let hub = Scripted::new(negotiated_session_answers(
+        &short_flash_negotiate(),
+        &[("flash.verify", unanswered())],
+    ))
+    .await;
+    let output = opi(&hub.on_hub(&hub.verify(&[])), &[]);
+    assert_eq!(code(&output), Some(9), "{output:?}");
+    let document = lines(&output).pop().unwrap();
+    assert_unknown(&document, "opi-cli stopped waiting for the verify");
+    let message = document["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("; nothing was written to flash"),
+        "{message}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_second_ctrl_c_during_a_verify_names_the_verify() {
+    let hub = Scripted::new(flash_answers(&[("flash.verify", hold(&stalling_events()))])).await;
+    let mut run = Stalled::start(&hub.on_hub(&hub.verify(&[])), false, false);
+    requested(&hub.requests, "flash.verify", 1).await;
+    tokio::time::sleep(FILL_WAIT).await;
+    run.interrupt();
+    std::thread::sleep(SECOND_SIGNAL_GAP);
+    run.interrupt();
+    let ended = run.ended(BOUND);
+    assert_eq!(ended.code, Some(9), "{}", ended.stderr);
+    let line = "opi: error: a second signal ended opi-cli during the verify; nothing was written";
+    assert!(ended.stderr.contains(line), "{}", ended.stderr);
 }

@@ -22,6 +22,8 @@ fn reply(epoch: u64, lost: u64, attached: bool) -> RttText {
         epoch,
         stopped: RttStopped::Timeout.into(),
         attached,
+        data: None,
+        read_halt_seq: None,
     }
 }
 
@@ -99,7 +101,6 @@ async fn a_start_offset_at_the_top_of_the_range_stays_there() {
     let settings = FuzzSettings {
         json_lines: true,
         from: RttFrom::Offset(u64::MAX),
-        epoch: 1,
         channel: 0,
     };
     let mut reading = settings.reading(&out);
@@ -156,29 +157,37 @@ fn an_empty_line_is_a_line() {
 
 #[test]
 fn lost_bytes_give_one_notice_per_reply_that_lost_them() {
-    let mut flags = Flags::new(1);
+    let mut flags = Flags::default();
     assert_eq!(flags.observe(&reply(1, 5, true)), vec![Notice::Lost(5)]);
     assert_eq!(flags.observe(&reply(1, 0, true)), Vec::new());
 }
 
 #[test]
 fn a_new_epoch_gives_one_notice() {
-    let mut flags = Flags::new(1);
+    let mut flags = Flags::default();
     assert_eq!(flags.observe(&reply(1, 0, true)), Vec::new());
     assert_eq!(flags.observe(&reply(2, 0, true)), vec![Notice::Epoch(2)]);
     assert_eq!(flags.observe(&reply(2, 0, true)), Vec::new());
 }
 
 #[test]
+fn an_older_epoch_after_a_newer_one_gives_no_notice() {
+    let mut flags = Flags::default();
+    for epoch in [2, 1, 2] {
+        assert_eq!(flags.observe(&reply(epoch, 0, true)), Vec::new());
+    }
+}
+
+#[test]
 fn not_attached_twice_gives_one_waiting_notice() {
-    let mut flags = Flags::new(1);
+    let mut flags = Flags::default();
     assert_eq!(flags.observe(&reply(1, 0, false)), vec![Notice::Waiting]);
     assert_eq!(flags.observe(&reply(1, 0, false)), Vec::new());
 }
 
 #[test]
 fn not_attached_again_after_attached_gives_a_second_notice() {
-    let mut flags = Flags::new(1);
+    let mut flags = Flags::default();
     assert_eq!(flags.observe(&reply(1, 0, false)), vec![Notice::Waiting]);
     assert_eq!(flags.observe(&reply(1, 0, true)), Vec::new());
     assert_eq!(flags.observe(&reply(1, 0, false)), vec![Notice::Waiting]);
@@ -186,7 +195,8 @@ fn not_attached_again_after_attached_gives_a_second_notice() {
 
 #[test]
 fn notices_of_one_reply_come_epoch_then_lost_then_waiting() {
-    let mut flags = Flags::new(1);
+    let mut flags = Flags::default();
+    assert_eq!(flags.observe(&reply(1, 0, true)), Vec::new());
     assert_eq!(
         flags.observe(&reply(3, 2, false)),
         vec![Notice::Epoch(3), Notice::Lost(2), Notice::Waiting]

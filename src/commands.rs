@@ -197,7 +197,9 @@ impl Command {
                 WpVerb::Set { at, .. } | WpVerb::Clear { at } => &mut at.session,
             },
             Self::Flash { verb } => match verb {
-                FlashVerb::Program { session, .. } | FlashVerb::Erase { session, .. } => session,
+                FlashVerb::Program { session, .. }
+                | FlashVerb::Verify { session, .. }
+                | FlashVerb::Erase { session, .. } => session,
             },
             Self::Control { verb } => match verb {
                 ControlVerb::Force { session, .. } => session,
@@ -626,6 +628,12 @@ pub enum WpVerb {
         /// Which accesses stop the core
         #[arg(long, value_enum)]
         access: Access,
+        #[arg(
+            long,
+            help = "Bytes to watch: 1, 2, 4 or a larger power of two the chip allows; the address \
+                    must be a multiple of it [default: 4]"
+        )]
+        len: Option<u32>,
     },
     /// Clear a watchpoint
     Clear {
@@ -650,24 +658,41 @@ pub enum Access {
 pub enum FlashVerb {
     /// Write an image to the target's flash; prints its events, then the result
     Program {
-        /// The image file: .elf, .hex, or .bin as raw
-        file: PathBuf,
-        /// The image's format; default: from the file's extension
-        #[arg(long, value_enum)]
-        format: Option<ImageFormatArg>,
-        /// Where a raw image starts, decimal or 0x hex; needed for raw
-        #[arg(long, value_name = "ADDRESS", value_parser = number::u64_value)]
-        base_address: Option<u64>,
+        #[command(flatten)]
+        image: ImageArgs,
         #[command(flatten)]
         write: WriteArgs,
+        /// Do not ask: yes to a failed target check, and to --chip-erase
+        #[arg(long)]
+        yes: bool,
+        #[command(flatten)]
+        session: SessionArg,
+    },
+    /// Compare the target's flash with an image, write nothing
+    ///
+    /// Exits 8 if they differ. Bytes outside the image are not compared,
+    /// except on chips that flash with their own sequence (such as
+    /// GD32H7): there other data in the same flash page also gives
+    /// `verify_failed`. On some chips the compare resets the core, leaves it
+    /// halted or overwrites target RAM. A warning then says so. A verify
+    /// that only reads flash leaves the core as it was
+    Verify {
+        #[command(flatten)]
+        image: ImageArgs,
+        /// Do not compare this ELF section, unless it shares a load segment with
+        /// one that is compared; repeat it for more
+        #[arg(long = "skip-section", value_name = "NAME")]
+        skip_sections: Vec<String>,
         /// Accept a failed target check without asking
         #[arg(long)]
         yes: bool,
         #[command(flatten)]
         session: SessionArg,
     },
-    /// Erase the target's main flash; asks first
+    /// Erase the target's main flash, a range of it or all flash; asks first
     Erase {
+        #[command(flatten)]
+        area: EraseArgs,
         /// Do not ask: yes to the erase and to a failed target check
         #[arg(long)]
         yes: bool,
@@ -676,8 +701,25 @@ pub enum FlashVerb {
     },
 }
 
+/// Image file of `opi flash program` and `opi flash verify`
+#[derive(Debug, Clone, Args)]
+pub struct ImageArgs {
+    /// The image file: .elf, .hex, or .bin as raw
+    pub file: PathBuf,
+    /// The image's format; default: from the file's extension
+    #[arg(long, value_enum)]
+    pub format: Option<ImageFormatArg>,
+    /// Where a raw image starts, decimal or 0x hex; needed for raw
+    #[arg(long, value_name = "ADDRESS", value_parser = number::u64_value)]
+    pub base_address: Option<u64>,
+}
+
 /// How `opi flash program` writes the image
-#[derive(Debug, Clone, Copy, Args)]
+#[derive(Debug, Clone, Args)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "command line flags, all independent"
+)]
 pub struct WriteArgs {
     /// Do not read the image back after writing it
     #[arg(long)]
@@ -689,6 +731,37 @@ pub struct WriteArgs {
     /// whole chip refuses it before anything is erased
     #[arg(long)]
     pub restore_unwritten: bool,
+    /// Compare each sector with the image first, and skip the sectors that
+    /// already match
+    #[arg(long)]
+    pub preverify: bool,
+    /// Erase the whole chip first, flash outside the image too; asks first
+    #[arg(long, conflicts_with_all = ["restore_unwritten", "preverify"])]
+    pub chip_erase: bool,
+    /// Do not write this ELF section, unless it shares a load segment with
+    /// one that is written; repeat it for more
+    #[arg(long = "skip-section", value_name = "NAME")]
+    pub skip_sections: Vec<String>,
+    /// Try this when programming fails with timeouts
+    #[arg(long)]
+    pub disable_double_buffering: bool,
+    /// Leave the core halted at the reset vector; default: the image runs
+    #[arg(long)]
+    pub halt: bool,
+}
+
+/// What `opi flash erase` erases (main flash with no flag)
+#[derive(Debug, Clone, Copy, Args)]
+pub struct EraseArgs {
+    /// Erase every flash region, data flash and second banks too
+    #[arg(long, conflicts_with_all = ["start", "end"])]
+    pub all: bool,
+    /// Erase only the sectors from this address, decimal or 0x hex
+    #[arg(long, value_name = "ADDRESS", value_parser = number::u64_value, requires = "end")]
+    pub start: Option<u64>,
+    /// Where the range ends: the first address after it
+    #[arg(long, value_name = "ADDRESS", value_parser = number::u64_value, requires = "start")]
+    pub end: Option<u64>,
 }
 
 /// Image format
@@ -698,7 +771,7 @@ pub enum ImageFormatArg {
     Elf,
     /// An Intel HEX file
     Hex,
-    /// Raw bytes, written from --base-address
+    /// Raw bytes, starting at --base-address
     Raw,
 }
 
@@ -855,6 +928,10 @@ pub struct RttArgs {
     /// Where to start: latest for what comes next, oldest for what opi-hub kept, or a byte offset
     #[arg(long, value_name = "latest|oldest|OFFSET", default_value = "latest", value_parser = parse_from)]
     pub from: RttFrom,
+    /// Write the channel's bytes to stdout as they are, for a binary
+    /// stream such as defmt
+    #[arg(long, conflicts_with_all = ["until", "list"])]
+    pub raw: bool,
     /// Also send stdin to the target; takes control for the run
     #[arg(long)]
     pub input: bool,

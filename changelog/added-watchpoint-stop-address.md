@@ -1,0 +1,1 @@
+After a stop on a watchpoint, `opi debug halt`, `step`, `stop-reason` and `wait-halted` print the address of the watchpoint that matched, when the chip says which one. With `--json` it is `watchpoint_address`.

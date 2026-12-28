@@ -36,7 +36,7 @@ The formats of the first three are in [Hub and sessions](hub-and-sessions.md) an
 
 - `data` is the hub's error data as sent.
 - `reason` (the hub's `data.code`), `action`, `target_state_uncertain`, `origin` and `detail` are copied from it. They
-  are `null` when the hub did not send them, and for a failure the client finds itself. One exception: when
+  are `null` when absent or unreadable there, and for a failure the client finds itself. One exception: when
   `opi doctor` finds no usable probe it exits 4 with `action` `fix_setup`, the name `no_probe` or the hub's finding
   kind (`permission`, `busy_device`, `driver`), and its whole result document as `data`.
 - For a failure the client finds itself, `target_state_uncertain` is `true` when the failure exits 9, or exits 7
@@ -45,6 +45,11 @@ The formats of the first three are in [Hub and sessions](hub-and-sessions.md) an
   `data`.
 
 In text, a hub error's line is followed by its reason and action, and by a warning when the target may have changed.
+
+Some hub errors get a next step added to their message, in text and in `--json`:
+
+- `target_lost`, `probe_disconnected`: `opi session status` shows what became of the session.
+- `probe_releasing`: the last session's worker is still stopping; try again in a few seconds. It exits 11.
 
 ## Error names
 
@@ -74,6 +79,8 @@ A failure the client finds itself has `"code": null` and one of these names:
   - `hub_running`: `opi hub identity rotate` while a hub holds the state folder; stop it first (exit 5).
   - `confirmation_needed`, `not_confirmed`: a yes was needed and not given (exit 2).
   - `output_exists`, `unwritable_file`: the report file exists, or cannot be written (exit 2).
+    For `opi rtt` and `opi semihosting`, `unwritable_file` is also a stdout that cannot be written, such as a full
+    disk behind a redirect.
   - `usage`: flags that do not go together, a setting the command needs and was not given (`--base-address` for a
     raw image, `--format` when the extension names no format, `--hub` or `OPI_HUB_URL` with `OPI_HUB_KEY_FILE`, and
     `OPI_HUB_KEY_FILE` for `opi hub trust`), or a blank `--hub` (exit 2).
@@ -121,9 +128,11 @@ A failure the client finds itself has `"code": null` and one of these names:
     SIGTERM (exit 10), because the session closed (another client's detach, a lost probe, or a normal stop of
     opi-hub) or because stdout closed (exit 9 for both); `data` is the `opi semihosting` document. If opi-hub stopped
     before it could close the session, the name is `hub_stopped` (exit 3).
+  - `interrupted`: Ctrl-C or SIGTERM ended `opi flash` before a flash started; nothing was flashed (exit 10).
   - `verify_failed`: a flash verify, or an `opi mem write --verify` read-back, found bytes that differ (exit 8).
-  - `unreadable_file`, `not_elf`, `no_symbol_table`: a file `opi log show`, `opi sym find`, `opi rtt --elf` or
-    `opi flash program` cannot read, an ELF file that is not one, or an ELF with no symbol table (exit 2).
+  - `unreadable_file`, `not_elf`, `no_symbol_table`: a file `opi log show`, `opi sym find`, `opi rtt --elf`,
+    `opi flash program` or `opi flash verify` cannot read, an ELF file that is not one, or an ELF with no symbol table
+    (exit 2).
   - `no_symbol`: the ELF has no symbol of the name asked for, no symbol holds the address asked for, or
     `opi rtt --elf` finds no `_SEGGER_RTT` in a section (exit 2).
   - `release_unreachable`: `opi update` could not read the newest release or one of its files: no network, no `curl`

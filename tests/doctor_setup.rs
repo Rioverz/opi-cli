@@ -34,6 +34,15 @@ const HUB_FAILURE: i32 = 3;
 /// Log folder a stub hub reports
 const STUB_LOG_DIR: &str = "/stub-hub/logs";
 
+/// Session id a stub hub gives as the holder
+const HOLDER: &str = "sess-00000000000000000000000000000007";
+/// Access word of a free probe on this host, rights are checked on Linux only
+const FREE: &str = if cfg!(target_os = "linux") {
+    "allowed"
+} else {
+    "not_checked"
+};
+
 /// Probe record a scripted discovery lists
 fn record(selector: &str, state: ConnectionState) -> ProbeRecord {
     ProbeRecord {
@@ -198,15 +207,15 @@ async fn an_available_probe_exits_0_ready_with_the_whole_document() {
     assert!(doctor["hub_log"]["output_log"].is_null(), "{found}");
     let probes = doctor["probes"].as_array().unwrap();
     assert_eq!(probes.len(), 1, "{found}");
-    assert_eq!(probes[0]["selector"], SCRIPTED_PROBE, "{found}");
-    assert_eq!(probes[0]["state"], "available", "{found}");
-    assert_eq!(doctor["findings"][0]["kind"], "ok", "{found}");
-    assert!(
-        doctor["next"]
-            .as_str()
-            .is_some_and(|next| next.starts_with("opi session attach")),
+    assert_eq!(
+        probes[0],
+        json!({"selector": SCRIPTED_PROBE, "kind": "cmsis_dap", "serial": "SCRIPTED",
+            "session_id": null, "attaching": false, "access": FREE}),
         "{found}"
     );
+    assert_eq!(doctor["findings"][0]["kind"], "ok", "{found}");
+    // The only probe needs no --probe
+    assert_eq!(doctor["next"], "opi session attach", "{found}");
 
     let output = opi_at(&url, &["doctor"]).await;
     assert_eq!(code(&output), Some(0), "{output:?}");
@@ -293,15 +302,15 @@ async fn the_only_probe_held_by_a_session_here_exits_0_and_names_the_session() {
     let (exit, found) = json_run(&url, &["doctor"]).await;
     assert_eq!(exit, Some(0), "{found}");
     let probe = &found["result"]["probes"][0];
-    assert_eq!(probe["state"], "in_use", "{found}");
-    assert_eq!(probe["session"], session.as_str(), "{found}");
+    assert_eq!(probe["session_id"], session.as_str(), "{found}");
     assert_eq!(probe["attaching"], false, "{found}");
 
     let output = opi_at(&url, &["doctor"]).await;
     assert_eq!(code(&output), Some(0), "{output:?}");
     let out = stdout(&output);
     assert!(
-        line_from(&out, &format!("Probe: {SCRIPTED_PROBE}")).contains(&session),
+        line_from(&out, &format!("Probe: {SCRIPTED_PROBE}"))
+            .ends_with(&format!("in use by session {session}")),
         "{out}"
     );
     hub.shutdown().await;
@@ -324,30 +333,24 @@ async fn no_probe_exits_4_no_probe_with_fix_setup_and_the_document() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_only_probe_denied_busy_or_faulty_exits_4_with_the_hubs_kind() {
-    for (state, wire, name) in [
-        (
-            ConnectionState::PermissionDenied,
-            "permission_denied",
-            "permission",
-        ),
-        (ConnectionState::Busy, "busy", "busy_device"),
-        (ConnectionState::Disconnected, "error", "driver"),
-    ] {
-        let hub = discovering(ScriptedDiscoverySource::probes(vec![record("lone", state)])).await;
-        let url = url_of(&hub);
-        let hub_log = hub_log_of(&url).await;
+async fn the_only_probe_denied_exits_4_with_the_hubs_kind() {
+    let lone = record("lone", ConnectionState::PermissionDenied);
+    let hub = discovering(ScriptedDiscoverySource::probes(vec![lone])).await;
+    let url = url_of(&hub);
+    let hub_log = hub_log_of(&url).await;
 
-        let (exit, found) = json_run(&url, &["doctor"]).await;
-        let data = assert_setup_failure(exit, &found, name);
-        assert_eq!(data["probes"][0]["selector"], "lone", "{found}");
-        assert_eq!(data["probes"][0]["state"], wire, "{found}");
-        assert_eq!(data["findings"][0]["kind"], name, "{found}");
+    let (exit, found) = json_run(&url, &["doctor"]).await;
+    let data = assert_setup_failure(exit, &found, "permission");
+    assert_eq!(data["probes"][0]["selector"], "lone", "{found}");
+    assert_eq!(data["probes"][0]["access"], "denied", "{found}");
+    assert_eq!(data["findings"][0]["kind"], "permission", "{found}");
 
-        let out = assert_setup_failure_text(&url, &hub_log).await;
-        line_from(&out, "Probe: lone");
-        hub.shutdown().await;
-    }
+    let out = assert_setup_failure_text(&url, &hub_log).await;
+    assert!(
+        line_from(&out, "Probe: lone").ends_with("permission denied"),
+        "{out}"
+    );
+    hub.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -387,17 +390,17 @@ async fn one_available_and_one_denied_probe_exit_0_and_print_both() {
     let (exit, found) = json_run(&url, &["doctor"]).await;
     assert_eq!(exit, Some(0), "{found}");
     assert_eq!(found["result"]["status"], "ready", "{found}");
-    let states: Vec<(Value, Value)> = found["result"]["probes"]
+    let access: Vec<(Value, Value)> = found["result"]["probes"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|probe| (probe["selector"].clone(), probe["state"].clone()))
+        .map(|probe| (probe["selector"].clone(), probe["access"].clone()))
         .collect();
     assert_eq!(
-        states,
+        access,
         [
-            (json!("good"), json!("available")),
-            (json!("denied"), json!("permission_denied"))
+            (json!("good"), json!(FREE)),
+            (json!("denied"), json!("denied"))
         ],
         "{found}"
     );
@@ -468,8 +471,13 @@ async fn two_free_probes_are_both_named_as_ones_to_attach_and_a_denied_one_is_no
 }
 
 /// Stub hub answers for one doctor run: status, the listed probes and
-/// the hub's finding; no session holds anything
-fn stub_answers(state: &str, finding: &str) -> Vec<(&'static str, Value)> {
+/// the hub's finding; session.list has no session
+fn stub_answers(
+    session: Option<&str>,
+    attaching: bool,
+    access: &str,
+    finding: &str,
+) -> Vec<(&'static str, Value)> {
     vec![
         (
             "hub.status",
@@ -480,8 +488,8 @@ fn stub_answers(state: &str, finding: &str) -> Vec<(&'static str, Value)> {
         (
             "probe.list",
             json!({"result": {"probes": [{"selector": "stub-probe", "serial": "S1", "firmware_version": null,
-                "board_revision": null, "capabilities": ["swd"], "kind": "cmsis_dap",
-                "connection_state": state, "target_voltage_mv": null}]}}),
+                "capabilities": ["swd"], "kind": "cmsis_dap",
+                "session_id": session, "attaching": attaching, "access": access}]}}),
         ),
         (
             "hub.doctor",
@@ -493,32 +501,48 @@ fn stub_answers(state: &str, finding: &str) -> Vec<(&'static str, Value)> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_probe_in_use_with_no_session_yet_exits_0_as_attaching() {
-    let (url, seen) = recording_hub(true, stub_answers("in_use", "busy_device")).await;
+    let answers = stub_answers(None, true, "allowed", "busy_device");
+    let (url, _) = recording_hub(true, answers).await;
 
     let (exit, found) = json_run(&url, &["doctor"]).await;
     assert_eq!(exit, Some(0), "{found}");
     let probe = &found["result"]["probes"][0];
-    assert_eq!(probe["state"], "in_use", "{found}");
-    assert!(probe["session"].is_null(), "{found}");
+    assert!(probe["session_id"].is_null(), "{found}");
     assert_eq!(probe["attaching"], true, "{found}");
-    assert!(
-        methods(&seen).iter().any(|method| method == "session.list"),
-        "{:?}",
-        methods(&seen)
-    );
 
     let output = opi_at(&url, &["doctor"]).await;
     assert_eq!(code(&output), Some(0), "{output:?}");
     let out = stdout(&output);
     assert!(
-        line_from(&out, "Probe: stub-probe").contains("attaching"),
+        line_from(&out, "Probe: stub-probe").ends_with("in use in this hub (attaching)"),
         "{out}"
     );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn session_list_is_asked_only_when_a_probe_is_in_use() {
-    let (url, seen) = recording_hub(true, stub_answers("available", "ok")).await;
+async fn a_probe_whose_session_is_not_listed_any_more_exits_0_as_closing() {
+    let answers = stub_answers(Some(HOLDER), false, "allowed", "busy_device");
+    let (url, _) = recording_hub(true, answers).await;
+
+    let (exit, found) = json_run(&url, &["doctor"]).await;
+    assert_eq!(exit, Some(0), "{found}");
+    let probe = &found["result"]["probes"][0];
+    assert_eq!(probe["session_id"], HOLDER, "{found}");
+    assert_eq!(probe["attaching"], false, "{found}");
+
+    let output = opi_at(&url, &["doctor"]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let out = stdout(&output);
+    assert!(
+        line_from(&out, "Probe: stub-probe")
+            .ends_with(&format!("in use in this hub (session {HOLDER} is closing)")),
+        "{out}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn session_list_is_not_asked_for_a_free_probe() {
+    let (url, seen) = recording_hub(true, stub_answers(None, false, "allowed", "ok")).await;
     let (exit, found) = json_run(&url, &["doctor"]).await;
     assert_eq!(exit, Some(0), "{found}");
     let asked = methods(&seen);
@@ -537,16 +561,18 @@ async fn session_list_is_asked_only_when_a_probe_is_in_use() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_probe_list_decides_when_the_hub_finding_says_ok() {
     // Two discoveries raced: hub.doctor saw a usable probe, the list none
-    let (url, _) = recording_hub(true, stub_answers("permission_denied", "ok")).await;
-    let (exit, found) = json_run(&url, &["doctor"]).await;
-    let data = assert_setup_failure(exit, &found, "permission");
-    assert_eq!(data["probes"][0]["state"], "permission_denied", "{found}");
-    let hub_log = Path::new(STUB_LOG_DIR).join(HUB_LOG_FILE);
-    assert_eq!(
-        data["hub_log"]["path"],
-        hub_log.to_str().unwrap(),
-        "{found}"
-    );
+    for (access, name) in [("denied", "permission"), ("a_later_word", "driver")] {
+        let (url, _) = recording_hub(true, stub_answers(None, false, access, "ok")).await;
+        let (exit, found) = json_run(&url, &["doctor"]).await;
+        let data = assert_setup_failure(exit, &found, name);
+        assert_eq!(data["probes"][0]["access"], access, "{found}");
+        let hub_log = Path::new(STUB_LOG_DIR).join(HUB_LOG_FILE);
+        assert_eq!(
+            data["hub_log"]["path"],
+            hub_log.to_str().unwrap(),
+            "{found}"
+        );
+    }
 }
 
 #[test]
@@ -560,7 +586,12 @@ fn with_no_hub_to_start_doctor_exits_3_with_its_name_and_the_report() {
     assert_eq!(code(&output), Some(HUB_FAILURE), "{output:?}");
     let out = stdout(&output);
     line_from(&out, "OPI setup: ");
-    line_from(&out, "Fix: ");
+    assert_eq!(
+        line_from(&out, "Fix: "),
+        "Fix: fix the error below, then retry.",
+        "{out}"
+    );
+    assert!(!out.contains("hub-output.log"), "{out}");
     assert_eq!(line_from(&out, "Retry: "), RETRY, "{out}");
     assert!(stderr(&output).contains("opi: error:"), "{output:?}");
 }

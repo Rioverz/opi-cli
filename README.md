@@ -17,7 +17,7 @@ The [glossary](https://github.com/Rioverz/opi-hub/blob/main/docs/glossary.md) de
 
 - Lists probes and attaches a debug session to a target. The session stays open after opi-cli exits
   ([sessions](https://github.com/Rioverz/opi-cli/blob/main/docs/hub-and-sessions.md)).
-- Programs and erases flash from ELF, Intel HEX or raw images ([flash](https://github.com/Rioverz/opi-cli/blob/main/docs/rtt-and-flash.md)).
+- Programs flash from ELF, Intel HEX or raw images, checks it against one without writing, and erases it ([flash](https://github.com/Rioverz/opi-cli/blob/main/docs/rtt-and-flash.md)).
 - Streams RTT text from a session and sends stdin to the target.
 - Halts, runs, steps and resets the core; reads and writes registers and memory; sets breakpoints and watchpoints.
 - Prints the one line that connects GDB to a probe's session.
@@ -106,6 +106,12 @@ Paste that line into a GDB for your target's architecture. Each probe keeps its 
 another of your programs holds that port, the hub picks a free one and `opi gdb` prints it. OpenOCD also uses 3333 by
 default. More in [GDB with opi-cli](https://github.com/Rioverz/opi-cli/blob/main/docs/gdb.md).
 
+### Coding agents
+
+[`skill/opi`](https://github.com/Rioverz/opi-cli/tree/main/skill/opi) teaches a coding agent to use `opi`: the commands, how to read their results, and
+two recipes, for a crash and for a log line. Copy the folder to where your agent reads skills, for example
+`~/.claude/skills/opi`. For an installed release, take it from that release's tag.
+
 ## Commands
 
 `opi commands` lists every command with its one-line help; [`docs/commands.md`](https://github.com/Rioverz/opi-cli/blob/main/docs/commands.md) is generated from the same command tree.
@@ -121,7 +127,7 @@ Add `--help` to any command for its options.
 | `opi debug` | `halt`, `run`, `step`, `reset`, `reset-halt`, `stop-reason`, `wait-halted` |
 | `opi reg`, `opi mem` | read and write registers and memory |
 | `opi bp`, `opi wp` | set and clear breakpoints and watchpoints |
-| `opi flash` | `program`, `erase` |
+| `opi flash` | `program`, `verify`, `erase` |
 | `opi control` | who controls a session; `force` takes control from its holder and releases it at once |
 | `opi rtt` | print RTT text |
 | `opi gdb` | print the GDB connect line |
@@ -170,6 +176,8 @@ OPI.
 - With no `--target`, the hub tries to identify the chip at attach. When it finds no single chip the attach fails;
   name the chip with `--target`.
 - A chip from a user target file attaches as `identity_unverified`, and an erase needs a token that says so.
+- When the chip's core is not the kind the named target has, the attach prints `identity warning: core_mismatch` and
+  `opi flash` prints it again, but nothing is refused. A wrong chip with the same kind of core gives no warning.
 - A target whose RTT up channel is in block mode stalls while nothing reads it. Keep a reader running.
 - The JSON `result` shows the members this build knows. A member that a newer hub adds appears once you use the
   matching opi-cli build.

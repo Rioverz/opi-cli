@@ -4,7 +4,7 @@
     "findings": [
       {
         "kind": "ok",
-        "message": "1 probe(s) available: scripted-probe"
+        "message": "1 probe(s) available: scripted-probe. A program that has claimed a probe's USB interface shows only when the hub opens that probe."
       }
     ],
     "hub_key": {

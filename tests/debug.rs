@@ -3,12 +3,13 @@
 mod common;
 
 use common::hub::{
-    TARGET, client, closing_hub, code, controller, logging_hub, negotiated_session_answers, opi_at,
-    pin, recording_hub, short_reset_negotiate, stderr, unanswered, unowned_session, url_of,
+    STUB_SESSION, TARGET, accepted, client, closing_hub, code, controller, fake_hub, logging_hub,
+    negotiated_session_answers, opi_at, pin, recording_hub, session_answers, short_reset_negotiate,
+    stderr, stdout, stub_status, unanswered, unowned_session, url_of,
 };
 use common::{UNCERTAIN_LINE, document, opi, temp_dir};
 use opi_client::Session;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn halt_on_an_unowned_session_takes_control_halts_and_leaves_it_unowned() {
@@ -295,6 +296,83 @@ async fn a_connection_closed_during_debug_run_is_exit_9_outcome_unknown() {
     assert_eq!(error["error"]["name"], "outcome_unknown", "{error}");
 }
 
+/// Address the stub status names as the matched watchpoint
+const MATCHED: u64 = 0x2000_0100;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_halt_on_a_core_a_watchpoint_stopped_names_its_address() {
+    let mut answers = session_answers();
+    for (method, answer) in &mut answers {
+        if *method == "session.status" {
+            answer["result"]["stop_reason"] = "watchpoint".into();
+            answer["result"]["watchpoint_address"] = MATCHED.into();
+        }
+    }
+    let halted = json!({"result": {"ok": true, "operation_id": 5}});
+    answers.push(("debug.halt", halted));
+    let url = fake_hub(accepted(), answers).await;
+
+    let output = opi_at(&url, &["debug", "halt"]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let text = stdout(&output);
+    assert!(
+        text.ends_with(" is halted, stopped by watchpoint at 0x20000100\n"),
+        "{text}"
+    );
+    let output = opi_at(&url, &["--json", "debug", "halt"]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let result = &document(&output)["result"];
+    assert_eq!(result["watchpoint_address"], MATCHED, "{result}");
+}
+
+/// Stub hub whose session status is halted for this reason, naming the
+/// watchpoint when given
+async fn stopped_hub(stop_reason: &str, watchpoint: Option<u64>) -> String {
+    let mut status = stub_status("halted", &Value::Null);
+    status["stop_reason"] = stop_reason.into();
+    if let Some(address) = watchpoint {
+        status["watchpoint_address"] = address.into();
+    }
+    fake_hub(
+        accepted(),
+        vec![("session.status", json!({"result": status}))],
+    )
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stop_reason_names_the_watchpoint_address_only_when_the_hub_sends_one() {
+    for (stop_reason, watchpoint, said) in [
+        (
+            "watchpoint",
+            Some(MATCHED),
+            ", stopped by watchpoint at 0x20000100\n",
+        ),
+        ("watchpoint", None, ", stopped by watchpoint\n"),
+        ("breakpoint", None, ", stopped by breakpoint\n"),
+        ("breakpoint", Some(MATCHED), ", stopped by breakpoint\n"),
+    ] {
+        let url = stopped_hub(stop_reason, watchpoint).await;
+        let output = opi_at(&url, &["debug", "stop-reason"]).await;
+        assert_eq!(code(&output), Some(0), "{stop_reason}: {output:?}");
+        let text = stdout(&output);
+        assert_eq!(
+            text,
+            format!("session {STUB_SESSION} is halted{said}"),
+            "{stop_reason}"
+        );
+        let output = opi_at(&url, &["--json", "debug", "stop-reason"]).await;
+        assert_eq!(code(&output), Some(0), "{stop_reason}: {output:?}");
+        let result = &document(&output)["result"];
+        assert_eq!(result["stop_reason"], stop_reason, "{result}");
+        assert_eq!(
+            result.get("watchpoint_address"),
+            watchpoint.map(Value::from).as_ref(),
+            "{result}"
+        );
+    }
+}
+
 mod wait_halted {
     //! `opi debug wait-halted` against a scripted stub hub
 
@@ -412,6 +490,35 @@ mod wait_halted {
                 .0
         })
         .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_state_that_was_not_read_keeps_the_wait_until_the_halt() {
+        assert_ends_halted(async || {
+            let later = [
+                upon("session.status"),
+                changed(2, "unknown"),
+                changed(3, "halted"),
+            ];
+            hub(&[answer(&status("unknown"))], &[watched(&later)])
+                .await
+                .0
+        })
+        .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_halt_on_a_watchpoint_names_its_address() {
+        let mut stopped = status("halted");
+        stopped["stop_reason"] = json!("watchpoint");
+        stopped["watchpoint_address"] = json!(super::MATCHED);
+        let (url, _) = hub(&[answer(&stopped)], &[watched(&[])]).await;
+        let (output, _) = wait(&url, false, LONG_WAIT_MS).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        assert_eq!(
+            stdout(&output),
+            format!("session {STUB_SESSION} is halted, stopped by watchpoint at 0x20000100\n")
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

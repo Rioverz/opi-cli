@@ -60,7 +60,7 @@ pub const TABLE: [(Exit, &str, &str); 13] = [
     (
         Exit::Usage,
         "usage",
-        "bad flags or parameters, or a confirmation needed but not given",
+        "bad flags or parameters, a confirmation needed but not given, or, for `opi rtt` and `opi semihosting`, stdout cannot be written",
     ),
     (
         Exit::Hub,

@@ -4,14 +4,14 @@ use std::cell::RefCell;
 use std::future::Future;
 use std::io::{self, Write};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::exit_codes::Exit;
 use crate::lease::NOTE_PREFIX;
-use crate::output::{self, Failure, Rendered};
+use crate::output::{self, Failure, OwnName, Rendered};
 
 /// Few batches held so stall stops command soon, stall tests read it
 pub const QUEUE_BATCHES: usize = 64;
@@ -81,6 +81,7 @@ pub(crate) enum Sent {
 pub struct Writer {
     sender: mpsc::Sender<Item>,
     closed: watch::Receiver<bool>,
+    unwritten: Arc<OnceLock<io::Error>>,
     /// Closed flag the pipe watch sets
     #[cfg(target_os = "linux")]
     closing: Arc<watch::Sender<bool>>,
@@ -94,12 +95,17 @@ impl Writer {
         let (closed_sender, closed) = watch::channel(false);
         let closing = Arc::new(closed_sender);
         let thread_closing = Arc::clone(&closing);
+        let unwritten = Arc::new(OnceLock::new());
+        let thread_unwritten = Arc::clone(&unwritten);
         let thread = std::thread::Builder::new()
             .name("opi-out".to_owned())
-            .spawn(move || write_all(receiver, &thread_closing, stdout, stderr))?;
+            .spawn(move || {
+                write_all(receiver, &thread_closing, &thread_unwritten, stdout, stderr);
+            })?;
         Ok(Self {
             sender,
             closed,
+            unwritten,
             #[cfg(target_os = "linux")]
             closing,
             thread,
@@ -128,6 +134,7 @@ impl Writer {
         Out {
             sender: self.sender.clone(),
             closed: self.closed.clone(),
+            unwritten: Arc::clone(&self.unwritten),
         }
     }
 
@@ -144,6 +151,7 @@ impl Writer {
 pub struct Out {
     sender: mpsc::Sender<Item>,
     closed: watch::Receiver<bool>,
+    unwritten: Arc<OnceLock<io::Error>>,
 }
 
 impl Out {
@@ -183,6 +191,25 @@ impl Out {
         }
     }
 
+    /// Failure of a stdout write, None when only its reader left
+    pub(crate) fn unwritable(&self) -> Option<Failure> {
+        self.unwritten.get().map(unwritable)
+    }
+
+    /// Exit of a streaming command once its output is written
+    ///
+    /// Lost stdout is told once and turns only exit 0 into its own
+    ///   told: the command already failed with it
+    pub(crate) async fn settle(&self, exit: Exit, told: bool) -> Exit {
+        self.drained().await;
+        let Some(failure) = self.unwritable().filter(|_| !told) else {
+            return exit;
+        };
+        let (line, lost) = final_document(false, Err(failure));
+        self.send(line).await;
+        if exit == Exit::Ok { lost } else { exit }
+    }
+
     /// Resolve once stdout closed by write or pipe watch
     pub(crate) async fn closed(&self) {
         let mut closed = self.closed.clone();
@@ -191,6 +218,15 @@ impl Out {
             std::future::pending::<()>().await;
         }
     }
+}
+
+/// Stdout cannot be written, same class as a report file
+fn unwritable(error: &io::Error) -> Failure {
+    Failure::own(
+        Exit::Usage,
+        OwnName::UnwritableFile,
+        format!("cannot write stdout: {error}"),
+    )
 }
 
 /// Final document as one batch, with its exit
@@ -229,9 +265,12 @@ impl Write for Recorder<'_> {
 }
 
 /// Write batches, skip stdout once it failed, ignore stderr errors
+///
+///   unwritten: set by a stdout error other than its reader leaving
 fn write_all(
     mut receiver: mpsc::Receiver<Item>,
     closed: &watch::Sender<bool>,
+    unwritten: &OnceLock<io::Error>,
     mut stdout: Box<dyn Write + Send>,
     mut stderr: Box<dyn Write + Send>,
 ) {
@@ -248,10 +287,12 @@ fn write_all(
         for (stream, bytes) in &batch.parts {
             match stream {
                 Stream::Stdout if stdout_open => {
-                    stdout_open = stdout
-                        .write_all(bytes)
-                        .and_then(|()| stdout.flush())
-                        .is_ok();
+                    if let Err(error) = stdout.write_all(bytes).and_then(|()| stdout.flush()) {
+                        stdout_open = false;
+                        if error.kind() != io::ErrorKind::BrokenPipe {
+                            unwritten.set(error).ok();
+                        }
+                    }
                 }
                 Stream::Stdout => {}
                 Stream::Stderr => {

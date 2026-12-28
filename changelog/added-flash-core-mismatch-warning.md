@@ -1,0 +1,1 @@
+`opi flash program`, `opi flash verify` and `opi flash erase` print `identity warning: core_mismatch` before they start when the attach found that the chip's core is not the named target's. The command still runs.

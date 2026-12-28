@@ -327,6 +327,7 @@ async fn follow(
             .iter()
             .map(|subscribed| Reading {
                 channel: subscribed.channel,
+                raw: args.raw,
                 prefix: if several {
                     prefix(subscribed)
                 } else {
@@ -336,7 +337,7 @@ async fn follow(
                 out,
                 from: args.from,
                 lines: Lines::default(),
-                flags: Flags::new(subscribed.epoch),
+                flags: Flags::default(),
                 search: bounds.until.map(|text| Search::new(text, subscribed.epoch)),
                 lost: 0,
             })
@@ -365,7 +366,7 @@ async fn follow(
 }
 
 /// Channels to read, each once and in the order given
-fn channels(args: &RttArgs) -> Vec<u32> {
+pub(crate) fn channels(args: &RttArgs) -> Vec<u32> {
     let mut channels = Vec::new();
     for channel in &args.channel {
         if !channels.contains(channel) {
@@ -655,12 +656,18 @@ async fn read_once(
         max_bytes,
         wait_ms,
         idle_ms,
+        raw: reading.raw,
     };
     loop {
         let called = Instant::now();
         let error = match link.reader.call::<RttRead>(params.clone()).await {
             Ok(reply) => {
                 *waited = Duration::ZERO;
+                if reading.raw && reply.data.is_none() {
+                    return Err(Failure::internal(
+                        "opi-hub answered a raw RTT read without the bytes".to_owned(),
+                    ));
+                }
                 if !reading.show(&reply).await {
                     return Ok(Some(Ended::StdoutClosed.into()));
                 }
@@ -991,6 +998,10 @@ impl Readings<'_> {
                 reading.flush_line(&mut batch);
             }
         }
+        let outcome = match (outcome, self.out.unwritable()) {
+            (Ok(Stop::Ended(Ended::StdoutClosed)), Some(failure)) => Err(failure),
+            (outcome, _) => outcome,
+        };
         let bounds = Bounds {
             found: self.found(),
             ..self.bounds
@@ -1017,6 +1028,8 @@ struct Cursor {
 /// Reader state of one channel that outlives the loops
 struct Reading<'out> {
     channel: u32,
+    /// Ask for the bytes as they came
+    raw: bool,
     /// Start of each line, empty when only one channel is read
     prefix: String,
     json_lines: bool,
@@ -1056,9 +1069,11 @@ impl Reading<'_> {
             match notice {
                 Notice::Epoch(epoch) => {
                     self.lines_out(&mut batch, lines.flush());
-                    self.flag(&mut batch, &json!({"channel": channel, "epoch": epoch}), || {
-                        format!("{prefix}the target's RTT was attached again (epoch {epoch}); its output restarts")
-                    });
+                    self.flag(
+                        &mut batch,
+                        &json!({"channel": channel, "epoch": epoch}),
+                        || format!("{prefix}RTT reading started again (epoch {epoch})"),
+                    );
                 }
                 Notice::Lost(count) => {
                     lost = lost.saturating_add(count);
@@ -1079,7 +1094,8 @@ impl Reading<'_> {
         if self.json_lines || !prefix.is_empty() {
             self.lines_out(&mut batch, lines.push(start, text));
         } else {
-            batch.out(text.as_bytes());
+            // data is there only for --raw
+            batch.out(reply.data.as_deref().unwrap_or(text.as_bytes()));
         }
         let shown = self.out.send(batch).await;
         // Cursor names first byte not shown
@@ -1268,28 +1284,25 @@ enum Notice {
 }
 
 /// Flags seen so far, epoch and attached
-#[derive(Debug, Clone)]
+#[derive(Debug, Default, Clone)]
 struct Flags {
-    epoch: u64,
+    /// Newest epoch of a reply, None before one
+    epoch: Option<u64>,
     /// Attached flag of the last reply, None before one
     attached: Option<bool>,
 }
 
 impl Flags {
-    fn new(epoch: u64) -> Self {
-        Self {
-            epoch,
-            attached: None,
-        }
-    }
-
     /// Notices of one reply in order Epoch, Lost, Waiting
+    ///
+    /// First reply sets the epoch, kept text can be older than the subscribe
     fn observe(&mut self, reply: &RttText) -> Vec<Notice> {
         let mut notices = Vec::new();
-        if reply.epoch != self.epoch {
-            self.epoch = reply.epoch;
+        if self.epoch.is_some_and(|epoch| reply.epoch > epoch) {
             notices.push(Notice::Epoch(reply.epoch));
         }
+        // An old split character can come after an empty newer reply
+        self.epoch = self.epoch.max(Some(reply.epoch));
         if reply.lost > 0 {
             notices.push(Notice::Lost(reply.lost));
         }
@@ -1312,7 +1325,6 @@ const FUZZ_MAX_REPLIES: usize = 16;
 struct FuzzSettings {
     json_lines: bool,
     from: RttFrom,
-    epoch: u64,
     channel: u32,
 }
 
@@ -1322,12 +1334,13 @@ impl FuzzSettings {
     fn reading(self, out: &Out) -> Reading<'_> {
         Reading {
             channel: self.channel,
+            raw: false,
             prefix: String::new(),
             json_lines: self.json_lines,
             out,
             from: self.from,
             lines: Lines::default(),
-            flags: Flags::new(self.epoch),
+            flags: Flags::default(),
             search: None,
             lost: 0,
         }

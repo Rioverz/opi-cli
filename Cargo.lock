@@ -182,18 +182,18 @@ dependencies = [
 
 [[package]]
 name = "bitfield"
-version = "0.20.0"
+version = "0.21.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b56e92e42c7e82416925c583156d76ae1d3d83fa5133c379173319dbe1ad51e"
+checksum = "c5595862ba351abb946386ea2dd4ab4d1787f0b8fc4f5a9a9be3ce016d486841"
 dependencies = [
  "bitfield-macros",
 ]
 
 [[package]]
 name = "bitfield-macros"
-version = "0.20.0"
+version = "0.21.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11499bf38d9079be6f0f993f9d033ab3cc4dbd66bd5a51a63b6310ea689f534b"
+checksum = "5ae4c881f64d1eaa303ef9d7ff1985eca1e03e6ff8d15c3ab949744cc4ad7e38"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -349,6 +349,15 @@ name = "clap_lex"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
+
+[[package]]
+name = "cobs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "cobs"
@@ -545,6 +554,18 @@ name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
+
+[[package]]
+name = "embedded-io"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef1a6892d9eef45c8fa6b9e0086428a2cca8491aca8f787c534a3d6d0bcb3ced"
+
+[[package]]
+name = "embedded-io"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "equivalent"
@@ -843,9 +864,9 @@ checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
 name = "itertools"
-version = "0.15.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
 dependencies = [
  "either",
 ]
@@ -1188,6 +1209,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "object"
+version = "0.41.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "61d294bc254b94d6535104c15fed6c315463ff2fd097f2c8ee4786c70431001b"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "oid-registry"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1237,7 +1267,7 @@ dependencies = [
 [[package]]
 name = "opi-client"
 version = "0.10.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=e6229fb3d9c1a0c6aa21cc1434188469be4a2c90#e6229fb3d9c1a0c6aa21cc1434188469be4a2c90"
+source = "git+https://github.com/Rioverz/opi-hub?rev=e8d24940511534cf00293325b663af63d375b6a8#e8d24940511534cf00293325b663af63d375b6a8"
 dependencies = [
  "futures-util",
  "opi-crash",
@@ -1255,7 +1285,7 @@ dependencies = [
 [[package]]
 name = "opi-crash"
 version = "0.10.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=e6229fb3d9c1a0c6aa21cc1434188469be4a2c90#e6229fb3d9c1a0c6aa21cc1434188469be4a2c90"
+source = "git+https://github.com/Rioverz/opi-hub?rev=e8d24940511534cf00293325b663af63d375b6a8#e8d24940511534cf00293325b663af63d375b6a8"
 dependencies = [
  "backtrace",
  "findshlibs",
@@ -1268,7 +1298,7 @@ dependencies = [
 [[package]]
 name = "opi-hub"
 version = "0.10.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=e6229fb3d9c1a0c6aa21cc1434188469be4a2c90#e6229fb3d9c1a0c6aa21cc1434188469be4a2c90"
+source = "git+https://github.com/Rioverz/opi-hub?rev=e8d24940511534cf00293325b663af63d375b6a8#e8d24940511534cf00293325b663af63d375b6a8"
 dependencies = [
  "base64 0.22.1",
  "fs4",
@@ -1298,7 +1328,7 @@ dependencies = [
 [[package]]
 name = "opi-identity"
 version = "0.10.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=e6229fb3d9c1a0c6aa21cc1434188469be4a2c90#e6229fb3d9c1a0c6aa21cc1434188469be4a2c90"
+source = "git+https://github.com/Rioverz/opi-hub?rev=e8d24940511534cf00293325b663af63d375b6a8#e8d24940511534cf00293325b663af63d375b6a8"
 dependencies = [
  "opi-crash",
  "rcgen",
@@ -1312,7 +1342,7 @@ dependencies = [
 [[package]]
 name = "opi-os-security"
 version = "0.10.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=e6229fb3d9c1a0c6aa21cc1434188469be4a2c90#e6229fb3d9c1a0c6aa21cc1434188469be4a2c90"
+source = "git+https://github.com/Rioverz/opi-hub?rev=e8d24940511534cf00293325b663af63d375b6a8#e8d24940511534cf00293325b663af63d375b6a8"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -1320,7 +1350,7 @@ dependencies = [
 [[package]]
 name = "opi-protocol"
 version = "0.10.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=e6229fb3d9c1a0c6aa21cc1434188469be4a2c90#e6229fb3d9c1a0c6aa21cc1434188469be4a2c90"
+source = "git+https://github.com/Rioverz/opi-hub?rev=e8d24940511534cf00293325b663af63d375b6a8#e8d24940511534cf00293325b663af63d375b6a8"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -1330,7 +1360,7 @@ dependencies = [
 [[package]]
 name = "opi-spawn"
 version = "0.10.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=e6229fb3d9c1a0c6aa21cc1434188469be4a2c90#e6229fb3d9c1a0c6aa21cc1434188469be4a2c90"
+source = "git+https://github.com/Rioverz/opi-hub?rev=e8d24940511534cf00293325b663af63d375b6a8#e8d24940511534cf00293325b663af63d375b6a8"
 dependencies = [
  "opi-protocol",
 ]
@@ -1338,7 +1368,7 @@ dependencies = [
 [[package]]
 name = "opi-symbols"
 version = "0.10.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=e6229fb3d9c1a0c6aa21cc1434188469be4a2c90#e6229fb3d9c1a0c6aa21cc1434188469be4a2c90"
+source = "git+https://github.com/Rioverz/opi-hub?rev=e8d24940511534cf00293325b663af63d375b6a8#e8d24940511534cf00293325b663af63d375b6a8"
 dependencies = [
  "object 0.39.1",
  "thiserror",
@@ -1347,7 +1377,7 @@ dependencies = [
 [[package]]
 name = "opi-target-catalog"
 version = "0.10.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=e6229fb3d9c1a0c6aa21cc1434188469be4a2c90#e6229fb3d9c1a0c6aa21cc1434188469be4a2c90"
+source = "git+https://github.com/Rioverz/opi-hub?rev=e8d24940511534cf00293325b663af63d375b6a8#e8d24940511534cf00293325b663af63d375b6a8"
 dependencies = [
  "bincode",
  "probe-rs",
@@ -1360,7 +1390,7 @@ dependencies = [
 [[package]]
 name = "opi-test-dial"
 version = "0.10.0"
-source = "git+https://github.com/Rioverz/opi-hub?rev=e6229fb3d9c1a0c6aa21cc1434188469be4a2c90#e6229fb3d9c1a0c6aa21cc1434188469be4a2c90"
+source = "git+https://github.com/Rioverz/opi-hub?rev=e8d24940511534cf00293325b663af63d375b6a8#e8d24940511534cf00293325b663af63d375b6a8"
 dependencies = [
  "futures-util",
  "opi-identity",
@@ -1438,6 +1468,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "postcard"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5431b3dcfdf6d1985c87d11f267a171c0dec0a8cd544c6727b747d36365f1fca"
+dependencies = [
+ "cobs 0.3.0",
+ "embedded-io 0.4.0",
+ "embedded-io 0.6.1",
+ "serde",
+]
+
+[[package]]
 name = "powerfmt"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1455,13 +1497,12 @@ dependencies = [
 [[package]]
 name = "probe-rs"
 version = "0.32.0"
-source = "git+https://github.com/Rioverz/opi-engine?rev=1e921e74e87b5f9bb97d0457522c7efca43bb40e#1e921e74e87b5f9bb97d0457522c7efca43bb40e"
+source = "git+https://github.com/Rioverz/opi-engine?rev=b00ab758864110406623724fcd65da6165274b09#b00ab758864110406623724fcd65da6165274b09"
 dependencies = [
  "anyhow",
- "bincode",
  "bitfield",
  "bitvec",
- "cobs",
+ "cobs 0.5.1",
  "docsplay",
  "dunce",
  "flate2",
@@ -1472,8 +1513,9 @@ dependencies = [
  "md-5",
  "nix 0.32.0",
  "nusb",
- "object 0.40.0",
+ "object 0.41.1",
  "parking_lot",
+ "postcard",
  "probe-rs-target",
  "rmp-serde",
  "rustc-hash",
@@ -1490,12 +1532,12 @@ dependencies = [
 [[package]]
 name = "probe-rs-target"
 version = "0.32.0"
-source = "git+https://github.com/Rioverz/opi-engine?rev=1e921e74e87b5f9bb97d0457522c7efca43bb40e#1e921e74e87b5f9bb97d0457522c7efca43bb40e"
+source = "git+https://github.com/Rioverz/opi-engine?rev=b00ab758864110406623724fcd65da6165274b09#b00ab758864110406623724fcd65da6165274b09"
 dependencies = [
  "base64 0.23.1",
- "bincode",
  "indexmap",
  "jep106",
+ "postcard",
  "serde",
  "serde_with",
  "yaml_serde",
