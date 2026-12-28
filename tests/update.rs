@@ -253,6 +253,46 @@ fn a_release_that_cannot_be_read_installs_nothing() {
     unreachable(&site, &run(command, &args));
 }
 
+/// The reason in a `release_unreachable` message, without the address before it
+fn reason_of(output: &Output) -> String {
+    assert_eq!(code(output), Some(3), "{output:?}");
+    let error = &document(output)["error"];
+    assert_eq!(error["name"], "release_unreachable", "{output:?}");
+    let message = error["message"].as_str().unwrap();
+    let (_, reason) = message.split_once(" could not be used: ").unwrap();
+    reason.to_owned()
+}
+
+#[test]
+fn a_file_the_site_does_not_have_is_told_with_its_answer() {
+    let site = Site::new(NEWER, INSTALLS);
+    site.remove(NEWEST);
+    let output = site.opi(&["--json", "update", "--yes"]);
+    let reason = reason_of(&output);
+    assert!(reason.contains("404"), "{reason}");
+    nothing_ran(&site, &output);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_curl_that_cannot_start_is_told_and_wget_does_not_stand_in() {
+    let site = Site::new(NEWER, INSTALLS);
+    let args = ["--json", "update", "--yes"];
+    let folder = programs(&site, &["wget", "sh"]);
+    // Not executable
+    std::fs::write(folder.join("curl"), "").unwrap();
+    let mut command = site.command(&args);
+    command.env("PATH", folder);
+    let output = run(command, &args);
+    let reason = reason_of(&output);
+    assert!(
+        reason.starts_with("the download program did not start"),
+        "{reason}"
+    );
+    assert_eq!(site.paths(), Vec::<String>::new());
+    nothing_ran(&site, &output);
+}
+
 #[cfg(unix)]
 #[test]
 fn without_curl_and_wget_the_error_names_both() {
