@@ -36,7 +36,7 @@ The formats of the first three are in [Hub and sessions](hub-and-sessions.md) an
 
 - `data` is the hub's error data as sent.
 - `reason` (the hub's `data.code`), `action`, `target_state_uncertain`, `origin` and `detail` are copied from it. They
-  are `null` when the hub did not send them, and for a failure the client finds itself. One exception: when
+  are `null` when absent or unreadable there, and for a failure the client finds itself. One exception: when
   `opi doctor` finds no usable probe it exits 4 with `action` `fix_setup`, the name `no_probe` or the hub's finding
   kind (`permission`, `busy_device`, `driver`), and its whole result document as `data`.
 - For a failure the client finds itself, `target_state_uncertain` is `true` when the failure exits 9, or exits 7

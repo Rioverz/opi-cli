@@ -6,9 +6,9 @@ use std::time::{Duration, SystemTime};
 
 use opi_client::{Client, ClientError, Event, Events, Options};
 use opi_protocol::{
-    Capabilities, ControlOwner, ErrorCode, HubStopCause, ProbeIdentity, ProbeList, RunState,
-    SessionId, SessionList, SessionSnapshot, SessionStatus, TargetTransport, WorkerErrorCode,
-    probes_named,
+    Capabilities, ControlOwner, DetectionWord, ErrorAction, ErrorCode, HubStopCause, Lenient,
+    ProbeIdentity, ProbeList, RpcErrorData, RunState, SessionId, SessionList, SessionSnapshot,
+    SessionStatus, TargetTransport, WorkerErrorCode, probes_named,
 };
 use serde_json::{Value, json};
 
@@ -372,19 +372,35 @@ pub async fn list(client: &Client) -> Result<Rendered, Failure> {
     })
 }
 
-/// Hint on an unnamed identify refusal other than a refused clock or
-/// wire protocol
+/// Whether the chip's identity may be what failed
+///
+/// Not so for a refused clock or wire protocol, a cancelled call or a
+/// fault of the setup, the request or a held probe
+fn identity_may_have_failed(data: &RpcErrorData) -> bool {
+    let other_code = [
+        WorkerErrorCode::UnsupportedSpeed.as_str(),
+        WorkerErrorCode::TransportSelectFailed.as_str(),
+        DetectionWord::Cancelled.as_str(),
+    ];
+    let other_action = matches!(
+        data.action,
+        Some(Lenient::Known(
+            ErrorAction::FixSetup | ErrorAction::FixRequest | ErrorAction::RetryLater
+        ))
+    );
+    !other_action
+        && data
+            .code
+            .as_deref()
+            .is_some_and(|code| !other_code.contains(&code))
+}
+
+/// Hint on an unnamed refusal where the chip's identity may have failed
 pub(crate) fn attach_hint(target: Option<&str>, error: &ClientError) -> Option<&'static str> {
     let identify_failed = matches!(
         error,
         ClientError::Hub { code: ErrorCode::DetectionFailed, data: Some(data), .. }
-            if data
-                .code
-                .as_deref()
-                .is_some_and(|code| {
-                    code != WorkerErrorCode::UnsupportedSpeed.as_str()
-                        && code != WorkerErrorCode::TransportSelectFailed.as_str()
-                })
+            if identity_may_have_failed(data)
     );
     (target.is_none() && identify_failed).then_some(
         "; if the chip's identity could not be read, find its name with `opi target search \

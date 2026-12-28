@@ -85,8 +85,8 @@ How opi-cli picks among several probes is in [Configuration](configuration.md#re
 
 `--transport` names the wire protocol: `swd`, `jtag`, `cjtag` (compact JTAG, long activation) or `cjtag_short`.
 Without it the hub decides. The debug engine supports cJTAG on a J-Link (both forms) and on an XDS110 (`cjtag` only);
-a CMSIS-DAP or ST-LINK probe cannot, and the attach says so. With `--json` the attach shows the wire protocol in
-use as `status.target.transport`. cJTAG is not yet tested on a cJTAG target.
+a CMSIS-DAP or ST-LINK probe cannot, and the attach says so. The attach shows the wire protocol in use
+(`transport: <wire>`; with `--json`, `status.target.transport`). cJTAG is not yet tested on a cJTAG target.
 `--speed <kHz>` asks for a probe clock. The hub refuses 0 and a clock it cannot set, and the output shows the clock the
 session holds (`probe clock: <kHz> kHz`).
 

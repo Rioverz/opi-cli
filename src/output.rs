@@ -747,10 +747,9 @@ impl Failure {
                     ),
                     data.as_deref(),
                 ),
-                data: data
-                    .as_ref()
-                    .and_then(|data| serde_json::to_value(data).ok())
-                    .or_else(|| raw_data.clone()),
+                data: raw_data
+                    .clone()
+                    .or_else(|| serde_json::to_value(data.as_ref()?).ok()),
                 action: None,
                 report: None,
             },
@@ -1028,16 +1027,20 @@ pub fn error_name(code: ErrorCode) -> String {
 
 /// Error view members from opi-hub error data
 ///
-/// Member absent or data unreadable gives null
+/// Member absent or unreadable gives null
 /// Own failure gives null, flag true on exit 7 or 9 if data uncertain
 /// Unknown action word reads stop, data keeps the word
 fn error_view(failure: &Failure) -> [(&'static str, Value); 5] {
     let data = failure.data.as_ref();
-    let typed = failure.code.is_some()
-        && data.is_some_and(|data| serde_json::from_value::<RpcErrorData>(data.clone()).is_ok());
+    let typed = failure
+        .code
+        .and(data)
+        .and_then(RpcErrorData::read_lenient)
+        .and_then(|(read, _)| serde_json::to_value(read).ok());
     let member = |name: &str| {
-        data.filter(|_| typed)
-            .and_then(|data| data.get(name))
+        typed
+            .as_ref()
+            .and_then(|read| read.get(name))
             .cloned()
             .unwrap_or(Value::Null)
     };
@@ -1056,7 +1059,7 @@ fn error_view(failure: &Failure) -> [(&'static str, Value); 5] {
         (
             "action",
             match failure.action {
-                Some(action) if !typed => json!(action),
+                Some(action) if typed.is_none() => json!(action),
                 _ => known_action(member("action")),
             },
         ),
