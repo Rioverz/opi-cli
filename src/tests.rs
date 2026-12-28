@@ -335,13 +335,72 @@ fn the_json_error_lifts_the_hub_data_members_and_keeps_the_data() {
 }
 
 #[test]
+fn hub_data_with_a_member_that_does_not_read_is_printed_as_sent_with_its_view() {
+    let sent = serde_json::json!({"code": "target_lost", "action": "check_target",
+        "target_state_uncertain": true, "origin": "hub", "detail": "no answer",
+        "warnings": ["a", 7], "later_member": {"n": 1}});
+    let (read, dropped) = RpcErrorData::read_lenient(&sent).unwrap();
+    assert!(dropped);
+    let error = ClientError::Hub {
+        code: ErrorCode::TransportLoss,
+        message: "m".to_owned(),
+        data: Some(Box::new(read)),
+        raw_data: Some(sent.clone()),
+    };
+    let (stdout, stderr) = printed(true, Failure::client(&error));
+    let document: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let error = &document["error"];
+    assert_eq!(error["data"], sent, "{document}");
+    assert_eq!(error["reason"], sent["code"], "{document}");
+    for name in ["action", "target_state_uncertain", "origin", "detail"] {
+        assert_eq!(error[name], sent[name], "{name}: {document}");
+    }
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert_eq!(
+        lines[1..],
+        [
+            "opi: reason target_lost, action check_target",
+            "opi: warning: the target may have changed; check its state before going on",
+            "opi: warning: a",
+        ],
+        "{stderr}"
+    );
+}
+
+#[test]
+fn data_of_an_own_failure_is_not_read_as_hub_data() {
+    // Same member names as hub data, but the failure is opi's own
+    let own = serde_json::json!({"code": "target_lost", "action": "retry",
+        "target_state_uncertain": true, "origin": "hub", "detail": "no answer"});
+    let failure = Failure::setup("doctor", "m".to_owned(), own.clone(), String::new());
+    let (stdout, _) = printed(true, failure);
+    let document: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let error = &document["error"];
+    assert_eq!(error["data"], own, "{document}");
+    assert_eq!(error["action"], "fix_setup", "{document}");
+    for name in ["reason", "target_state_uncertain", "origin", "detail"] {
+        assert!(error[name].is_null(), "{name}: {document}");
+    }
+}
+
+#[test]
 fn raw_hub_data_and_a_local_failure_give_the_five_members_null() {
     // Raw data is data that does not read as the typed data
     let raw = serde_json::json!({"code": 7});
+    let text = serde_json::json!("not data");
+    let list = serde_json::json!(["not data", 7]);
     for (failure, data) in [
         (
             Failure::client(&raw_error(ErrorCode::InvalidState, Some(raw.clone()))),
             raw,
+        ),
+        (
+            Failure::client(&raw_error(ErrorCode::InvalidState, Some(text.clone()))),
+            text,
+        ),
+        (
+            Failure::client(&raw_error(ErrorCode::InvalidState, Some(list.clone()))),
+            list,
         ),
         (Failure::hub_not_running(), serde_json::Value::Null),
     ] {
@@ -1220,7 +1279,7 @@ fn vtref_prints_millivolts_or_not_measured() {
     );
     assert_eq!(
         crate::probe::vtref_text(None, None),
-        "target voltage: not measured (the read failed; the hub log says why)\n"
+        "target voltage: not measured\n"
     );
 }
 
@@ -1739,6 +1798,21 @@ fn an_attach_with_no_target_named_that_fails_to_identify_says_to_name_one() {
         ),
         None
     );
+    // Nor is a fault of the setup, the request or a held probe
+    for (action, hinted) in [
+        ("fix_setup", false),
+        ("fix_request", false),
+        ("retry_later", false),
+        ("stop", true),
+        ("a_later_action", true),
+    ] {
+        let data = serde_json::json!({"code": "read_failed", "action": action});
+        assert_eq!(
+            crate::session::attach_hint(None, &detection_failed(Some(data))).is_some(),
+            hinted,
+            "{action}"
+        );
+    }
     let other = ClientError::Hub {
         code: ErrorCode::UnknownTarget,
         message: "unknown target".to_owned(),

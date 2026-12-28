@@ -2,8 +2,7 @@
 
 use opi_client::Client;
 use opi_protocol::{
-    Lenient, ProbeAccess, ProbeIdentity, ProbeKind, ProbeList, ProbeListResult, ProbeVtref,
-    ProbeVtrefParams,
+    Lenient, ProbeAccess, ProbeIdentity, ProbeList, ProbeListResult, ProbeVtref, ProbeVtrefParams,
 };
 use serde_json::Value;
 
@@ -25,7 +24,7 @@ pub async fn list(client: &Client) -> Result<Rendered, Failure> {
 
 /// Read probe target voltage
 ///
-/// jlink and stlink probes report no value while a session holds it
+/// No value while a session holds the probe
 pub async fn vtref(
     client: &Client,
     probe: Option<&str>,
@@ -54,20 +53,17 @@ pub async fn vtref(
     })
 }
 
-/// Target voltage text in mV, else why the listed probe has no value
+/// Target voltage text in mV, else what is known of a missing value
 pub fn vtref_text(millivolts: Option<u64>, probe: Option<&ProbeIdentity>) -> String {
     if let Some(mv) = millivolts {
         return format!("target voltage: {mv} mV\n");
     }
     let reason = match probe {
-        // Hub reads stlink and jlink only, held or not
-        Some(probe) if !matches!(probe.kind, ProbeKind::Stlink | ProbeKind::Jlink) => {
-            "not measured (this probe kind does not report it)"
-        }
         Some(probe) if probe.session_id.is_some() || probe.attaching => {
-            "not measured while a session holds this probe; it reads after `opi session detach`"
+            "not measured while a session holds this probe"
         }
-        _ => "not measured (the read failed; the hub log says why)",
+        // Failed read and a probe with no voltage look alike here
+        _ => "not measured",
     };
     format!("target voltage: {reason}\n")
 }
