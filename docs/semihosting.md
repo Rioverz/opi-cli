@@ -39,15 +39,16 @@ every client), attach again with `--semihosting`, then `opi debug reset` so the 
   every exit ends with `firmware exited: success`; with such a library, report a failure in the text as well.
 - `--json` streams all of the firmware's text to stderr, so stdout holds only one document, printed at the end:
   `session_id`, `exit` as opi-hub sent it, `lost`, `unsupported`, `bytes` (`stdout`, `stderr`) and `next`, the
-  offset after the last text shown. An end without an exit has `ended` instead of `exit`, and `cause` when opi-hub
-  stopped; it comes as the error's `data`.
+  offset after the last text shown. An end without an exit has `ended` instead of `exit`, and `cause` when it is
+  `hub_stopped`; it comes as the error's `data`.
 
 ## Exit codes
 - 0: the firmware exited with success. Only this gives 0.
 - 12 `firmware_failed`: the firmware exited with an error. In JSON, `error.data` is the document above.
 - An end before the firmware exits is never 0; the line before the error says `semihosting ended:` and why: 10
-  `interrupted` (Ctrl-C or SIGTERM), 9 `session_closed` (another client's detach, a lost probe, or opi-hub ended the
-  session; the command cannot tell which), 9 `stdout_closed` (for example `| head`), 3 `hub_stopped`.
+  `interrupted` (Ctrl-C or SIGTERM), 9 `session_closed` (another client's detach, a lost probe, or a normal stop of
+  opi-hub; the command cannot tell which), 9 `stdout_closed` (for example `| head`), 3 `hub_stopped` (opi-hub stopped
+  before it could close the session).
 - Once the exit came, the command reads on with no wait until the text runs out. A Ctrl-C there keeps 0 or 12
   once the last text is out, and a second Ctrl-C or SIGTERM exits 10 at once. A closed stdout keeps 0 or 12.
 - 2: the session was attached without `--semihosting` (the message says to attach with it), or a bad flag.

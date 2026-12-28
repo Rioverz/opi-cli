@@ -8,6 +8,10 @@
       "meaning": "the --client-id default, before the user name",
       "test": "the_client_id_is_name_then_opi_client_id_then_the_user_then_opi_cli"
     },
+    "OPI_SESSION": {
+      "meaning": "the session of a command given no --session; blank counts as unset, opi session watch does not read it",
+      "test": "every_session_command_acts_on_the_variables_session_and_the_flag_wins"
+    },
     "OPI_HUB_DATA_DIR": {
       "meaning": "the Hub's data folder: its run files, its logs and opi-cli.json",
       "test": "the_hub_data_dir_is_the_run_dir_and_its_logs_folder"

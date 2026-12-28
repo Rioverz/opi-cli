@@ -48,6 +48,7 @@ use crate::commands::{
 use crate::confirm::Confirm;
 use crate::end::EndSignal;
 use crate::exit_codes::Exit;
+use crate::lease::note;
 use crate::life::{Connected, Forced, Start, StartFlags};
 use crate::out::{Batch, Out};
 use crate::output::{Failure, Rendered, WARNING_PREFIX};
@@ -66,6 +67,9 @@ enum LongRun {
 /// Fallback client name
 pub const FALLBACK_CLIENT_ID: &str = "opi-cli";
 
+/// Variable naming the session of a command given none
+pub const SESSION_VARIABLE: &str = "OPI_SESSION";
+
 /// Refusal of a blank hub flag
 const BLANK_HUB: &str =
     "--hub is blank; give opi-hub's URL, or leave --hub out to use OPI_HUB_URL or the running hub";
@@ -77,6 +81,8 @@ pub struct Environment {
     pub hub_url: Option<String>,
     /// Client name variable
     pub client_id: Option<String>,
+    /// Session variable
+    pub session: Option<String>,
     /// OS user name
     pub user: Option<String>,
     /// All variables, opi-hub directory rule and PATH
@@ -109,17 +115,50 @@ pub fn client_id(flag: Option<&str>, environment: &Environment) -> String {
 }
 
 /// Run one parsed command line
-pub async fn run(cli: &Cli, environment: &Environment, out: &Out) -> Exit {
-    let outcome = execute(cli, environment, out).await;
+pub async fn run(mut cli: Cli, environment: &Environment, out: &Out) -> Exit {
+    let outcome = match session_from_variable(&mut cli.command, environment) {
+        Ok(false) => execute(&cli, environment, out).await,
+        Ok(true) => execute(&cli, environment, out)
+            .await
+            .map_err(Failure::naming_session_variable),
+        Err(failure) => Err(failure),
+    };
     let (document, exit) = out::final_document(cli.global.json, outcome);
     out.send(document).await;
     exit
 }
 
-/// RTT control block from the ELF before any hub contact
+/// Fill a session the command line leaves open from the session variable
+///
+///   return: true when the variable named the session
+fn session_from_variable(
+    command: &mut Command,
+    environment: &Environment,
+) -> Result<bool, Failure> {
+    let named = environment.session.as_deref().map(str::trim);
+    let Some(named) = named.filter(|named| !named.is_empty()) else {
+        return Ok(false);
+    };
+    let Some(session @ None) = command.session_mut() else {
+        return Ok(false);
+    };
+    let id = named
+        .parse()
+        .map_err(|error| Failure::usage(&format!("{SESSION_VARIABLE} is `{named}`: {error}")))?;
+    *session = Some(id);
+    if matches!(command, Command::Gdb(_)) {
+        note(&format!("using session {id} from {SESSION_VARIABLE}"));
+    }
+    Ok(true)
+}
+
+/// RTT args checked, control block from the ELF, before any hub contact
 fn rtt_control_block(command: &Command) -> Result<Option<RttControlBlock>, Failure> {
     match command {
-        Command::Rtt(args) => rtt::control_block(args),
+        Command::Rtt(args) => {
+            rtt::check_down_channel(args)?;
+            rtt::control_block(args)
+        }
         _ => Ok(None),
     }
 }
@@ -306,7 +345,7 @@ async fn dispatch(
         } => probe::vtref(client, probe.as_deref(), &picking).await,
         Command::Session {
             verb: SessionVerb::Attach { attach },
-        } => session::attach(client, attach, &picking).await,
+        } => session::attach(client, attach, &picking, environment.session.as_deref()).await,
         Command::Session {
             verb: SessionVerb::List,
         } => session::list(client).await,

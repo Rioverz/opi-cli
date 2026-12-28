@@ -6,12 +6,12 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use clap::Parser;
-use opi_cli::Environment;
 use opi_cli::commands::{Cli, named_command};
 use opi_cli::exit_codes::Exit;
 use opi_cli::life;
 use opi_cli::out::Writer;
 use opi_cli::output::usage_error;
+use opi_cli::{Environment, SESSION_VARIABLE};
 
 // Given argument that panics at start (crash record test)
 const PANIC_AT_START: &str = "--panic-at-start";
@@ -20,6 +20,7 @@ fn main() -> ExitCode {
     let environment = Environment {
         hub_url: std::env::var(opi_client::HUB_URL_VARIABLE).ok(),
         client_id: std::env::var("OPI_CLIENT_ID").ok(),
+        session: std::env::var(SESSION_VARIABLE).ok(),
         user: std::env::var("USERNAME")
             .or_else(|_| std::env::var("USER"))
             .ok(),
@@ -83,7 +84,7 @@ fn main() -> ExitCode {
     }
     let out = writer.handle();
     let exit = runtime.block_on(async move {
-        let exit = opi_cli::run(&cli, &environment, &out).await;
+        let exit = opi_cli::run(cli, &environment, &out).await;
         // Drop last handle first, else finish waits for ever
         drop(out);
         // Joined off the runtime so a second signal still exits

@@ -1,7 +1,7 @@
 //! Print GDB connect line for a probe session, never starts GDB
 
 use opi_client::{Client, Session};
-use opi_protocol::{ControlOwner, HubStatus, SessionList, SessionStatus};
+use opi_protocol::{ControlOwner, HubStatus, SessionId, SessionList, SessionStatus};
 
 use crate::commands::GdbArgs;
 use crate::confirm::Confirm;
@@ -10,11 +10,12 @@ use crate::exit_codes::Exit;
 use crate::lease::note;
 use crate::output::{Failure, OwnName, Rendered};
 use crate::remember::Picking;
-use crate::session::{attach_hint, probe_selector};
+use crate::session::{attach_hint, probe_selector, selector_of};
 use crate::{Environment, client_id};
 
 /// GDB Request
 struct Asked<'a> {
+    session: Option<SessionId>,
     probe: Option<&'a str>,
     /// Client name, label for next GDB to enter
     name: &'a str,
@@ -34,6 +35,7 @@ pub async fn command(
 ) -> Result<Rendered, Failure> {
     let name = client_id(name, environment);
     let asked = Asked {
+        session: args.session,
         probe: args.probe.as_deref(),
         name: &name,
         force: args.reason.as_deref(),
@@ -47,20 +49,26 @@ pub async fn command(
 }
 
 async fn run(client: &Client, asked: &Asked<'_>) -> Result<Rendered, Failure> {
-    let selector = probe_selector(client, asked.probe, asked.picking).await?;
     // Join open session on probe and tell user
-    let open = client
-        .call::<SessionList>(())
-        .await
-        .map_err(|error| Failure::client(&error))?
-        .sessions
-        .into_iter()
-        .find(|status| {
-            status
-                .probe
-                .as_ref()
-                .is_some_and(|probe| probe.selector == selector)
-        });
+    let (selector, open) = if let Some(id) = asked.session {
+        (selector_of(client, id).await?, Some(id))
+    } else {
+        let selector = probe_selector(client, asked.probe, asked.picking).await?;
+        let open = client
+            .call::<SessionList>(())
+            .await
+            .map_err(|error| Failure::client(&error))?
+            .sessions
+            .into_iter()
+            .find(|status| {
+                status
+                    .probe
+                    .as_ref()
+                    .is_some_and(|probe| probe.selector == selector)
+            })
+            .map(|status| status.session_id);
+        (selector, open)
+    };
     let (session, _) = client
         .attach_to_watch(&selector, None, None, None)
         .await
@@ -74,7 +82,7 @@ async fn run(client: &Client, asked: &Asked<'_>) -> Result<Rendered, Failure> {
             failure
         })?;
     if let Some(open) = open {
-        note(&format!("joined open session {}", open.session_id));
+        note(&format!("joined open session {open}"));
     }
     // Label next GDB with client name
     session

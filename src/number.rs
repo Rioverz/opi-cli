@@ -1,5 +1,7 @@
 //! Number and byte parsers, bad value is usage error with exit 2
 
+use std::time::Duration;
+
 use opi_protocol::MAX_MEMORY_BLOCK_BYTES;
 
 /// Parse address or register value, decimal or 0x hex
@@ -24,6 +26,20 @@ pub fn length(text: &str) -> Result<usize, String> {
         .ok_or_else(|| {
             format!("the length must be 1 to {MAX_MEMORY_BLOCK_BYTES} bytes, not {length}")
         })
+}
+
+/// Parse a time in seconds, whole or decimal, above 0
+pub fn seconds(text: &str) -> Result<Duration, String> {
+    // Digits and point only, float parser accepts signs, inf and nan
+    Some(text)
+        .filter(|text| {
+            text.bytes()
+                .all(|byte| byte.is_ascii_digit() || byte == b'.')
+        })
+        .and_then(|text| text.parse().ok())
+        .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
+        .filter(|time| !time.is_zero())
+        .ok_or_else(|| format!("`{text}` is not a number of seconds above 0"))
 }
 
 /// Memory write bytes as one value, not one argument per byte

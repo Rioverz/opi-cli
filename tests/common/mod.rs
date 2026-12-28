@@ -60,7 +60,7 @@ pub const TICKS: &str = "tick 0\ntick 1\ntick 2\n";
 const PIPE_BOUND: Duration = Duration::from_secs(5);
 
 /// Variables removed from test run environment
-const REMOVED: [&str; 7] = [
+const REMOVED: [&str; 8] = [
     "OPI_HUB_URL",
     "OPI_HUB_KEY_FILE",
     "OPI_CLIENT_ID",
@@ -68,6 +68,7 @@ const REMOVED: [&str; 7] = [
     "OPI_HUB_ENDPOINT",
     "OPI_HUB_LISTEN",
     "OPI_HUB_PORT",
+    "OPI_SESSION",
 ];
 
 /// Test directory root, env override, else system temp

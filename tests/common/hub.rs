@@ -521,21 +521,58 @@ pub async fn recording_hub(
     budgets: bool,
     answers: Vec<(&'static str, Value)>,
 ) -> (String, Requests) {
-    scripted_with(budgets, answers, None).await
+    scripted_with(budgets, in_turn(answers), None).await
 }
 
 /// Pinging recording hub with budgets, so client silence never ends
 pub async fn pinging_hub(answers: Vec<(&'static str, Value)>) -> (String, Requests) {
-    scripted_with(true, answers, Some(PING_EVERY)).await
+    scripted_with(true, in_turn(answers), Some(PING_EVERY)).await
 }
 
 /// Ping gap of a pinging hub, well under the client 60 s silence
 const PING_EVERY: Duration = Duration::from_secs(5);
 
+/// Pinging recording hub whose RTT answers are per method and channel
+pub async fn channel_hub(answers: Vec<(&'static str, u32, Value)>) -> (String, Requests) {
+    let mut channels = std::collections::BTreeMap::<u32, Vec<_>>::new();
+    for (method, channel, answer) in answers {
+        channels.entry(channel).or_default().push((method, answer));
+    }
+    let channels: std::collections::BTreeMap<_, _> = channels
+        .into_iter()
+        .map(|(channel, answers)| (u64::from(channel), in_turn(answers)))
+        .collect();
+    let answer = move |request: &Value| {
+        let channel = request["params"]["channel"].as_u64().unwrap_or(0);
+        let answer = channels
+            .get(&channel)
+            .and_then(|answers| answers(request))?;
+        if answer != quiet() {
+            return Some(answer);
+        }
+        let wait = Duration::from_millis(request["params"]["wait_ms"].as_u64().unwrap_or(0));
+        Some(late(&[], wait, &rtt_text("", 0)))
+    };
+    scripted_with(true, answer, Some(PING_EVERY)).await
+}
+
+/// Channel hub read answer of no text, once the read's own wait is over
+pub fn quiet() -> Value {
+    json!("quiet")
+}
+
+/// Answers per method, repeats in turn
+fn in_turn(
+    answers: Vec<(&'static str, Value)>,
+) -> impl Fn(&Value) -> Option<Value> + Send + Sync + 'static {
+    let answers = std::sync::Mutex::new(answers);
+    move |request| next_answer(&answers, request["method"].as_str().unwrap_or_default())
+}
+
 // Body of the recording Hubs, ping gap if any
 async fn scripted_with(
     budgets: bool,
-    answers: Vec<(&'static str, Value)>,
+    answers: impl Fn(&Value) -> Option<Value> + Send + Sync + 'static,
     ping: Option<Duration>,
 ) -> (String, Requests) {
     use opi_protocol::{HubNegotiateResult, RPC_API_VERSION};
@@ -545,14 +582,13 @@ async fn scripted_with(
     } else {
         serde_json::to_value(HubNegotiateResult::for_client(RPC_API_VERSION)).unwrap()
     };
-    let answers = std::sync::Mutex::new(answers);
     let requests = Requests::default();
     let seen = Arc::clone(&requests);
     let url = stub_loop(
         move |request| {
             seen.lock().unwrap().push(request.clone());
             let method = request["method"].as_str().unwrap_or_default();
-            match next_answer(&answers, method) {
+            match answers(request) {
                 Some(Value::Null) => Reply::Drop,
                 Some(answer) if answer == unanswered() => Reply::Silent,
                 Some(answer) if answer.get(HOLD).is_some() => {

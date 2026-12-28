@@ -1,0 +1,1 @@
+- `opi rtt --until <text>` stops after the line that holds the text, and `--timeout <seconds>` stops after that time. If the time is up, the session closes or opi-hub stops before the text was seen, the exit code is not 0, so a CI job can wait for a test result over RTT.

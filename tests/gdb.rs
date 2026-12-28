@@ -7,11 +7,11 @@ use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 use common::hub::{
-    TARGET, UNATTENDED_HINT, UNATTENDED_REFUSAL, catalog, client, code, hub, methods, one_probe,
-    opi_at, opted_in_hub, params_of, pin, recording_hub, scripted_worker, serve, stderr, stdout,
-    url_of, worker_config,
+    STUB_SESSION, TARGET, UNATTENDED_HINT, UNATTENDED_REFUSAL, attach, catalog, client, code, hub,
+    hub_with, listing, methods, one_probe, opi_at, opted_in_hub, params_of, pin, recording_hub,
+    scripted_worker, serve, stderr, stdout, stub_status, url_of, worker_config,
 };
-use common::{HeldFlash, document};
+use common::{HeldFlash, document, example};
 use opi_hub::{ConnectionState, ProbeRecord, RpcState, ScriptedDiscoverySource};
 use opi_protocol::{SessionId, SessionStatus};
 
@@ -324,6 +324,71 @@ async fn two_probes_and_no_probe_flag_exit_2_naming_both() {
         "{refused}"
     );
     hub.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn session_picks_the_door_of_that_session_among_two() {
+    let hub = hub_with(example("two_probe_worker"), &["success"]).await;
+    let url = url_of(&hub);
+    let first = attach(&url, &["--probe", "scripted-probe"]).await;
+    let second = attach(&url, &["--probe", "scripted-probe-2"]).await;
+
+    let mut doors = Vec::new();
+    for id in [&first, &second] {
+        let output = opi_at(&url, &["gdb", "--session", id]).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        let door = address(&stdout(&output));
+        let status = status(&url, id.parse().unwrap()).await;
+        assert_eq!(status.gdb_address.as_deref(), Some(door.as_str()));
+        assert!(
+            stderr(&output).contains(&format!("joined open session {id}")),
+            "{output:?}"
+        );
+        doors.push(door);
+    }
+    assert_ne!(doors[0], doors[1]);
+    hub.shutdown().await;
+}
+
+/// Session id no hub opened
+const UNKNOWN_SESSION: &str = "sess-ffffffffffffffffffffffffffffffff";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_not_open_or_with_no_probe_exits_2_and_attaches_nothing() {
+    // The stub's one session has no probe in its status
+    let mut answers = listing(&[stub_status("halted", &serde_json::Value::Null)]);
+    answers.push(("probe.list", one_probe()));
+    let (url, seen) = recording_hub(true, answers).await;
+    for (id, name, text) in [
+        (UNKNOWN_SESSION, "unknown_session", "is not open".to_owned()),
+        (
+            STUB_SESSION,
+            "usage",
+            format!("session {STUB_SESSION} has no probe; opi gdb needs one"),
+        ),
+    ] {
+        let output = opi_at(&url, &["--json", "gdb", "--session", id]).await;
+        assert_eq!(code(&output), Some(2), "{id}: {output:?}");
+        let refused = document(&output);
+        assert_eq!(refused["error"]["name"], name, "{refused}");
+        let message = refused["error"]["message"].as_str().unwrap();
+        assert!(message.contains(id) && message.contains(&text), "{message}");
+    }
+    assert!(!methods(&seen).contains(&"session.attach".to_owned()));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn session_with_probe_is_a_usage_error_and_reaches_no_hub() {
+    let (url, seen) = recording_hub(true, Vec::new()).await;
+    let words = ["gdb", "--session", UNKNOWN_SESSION, "--probe", PROBE];
+    let output = opi_at(&url, &words).await;
+    assert_eq!(code(&output), Some(2), "{output:?}");
+    let text = stderr(&output);
+    assert!(
+        text.contains("--session") && text.contains("--probe") && text.contains("cannot be used"),
+        "{text}"
+    );
+    assert_eq!(methods(&seen), Vec::<String>::new());
 }
 
 /// Way back to opi gdb after the hint

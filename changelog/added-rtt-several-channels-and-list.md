@@ -1,0 +1,1 @@
+- `opi rtt --channel` can be given several times to read several RTT channels in one run; each line then starts with its channel. `opi rtt --list` prints the target's RTT channels and exits.

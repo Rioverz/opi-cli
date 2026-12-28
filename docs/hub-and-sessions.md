@@ -94,8 +94,22 @@ The session stays open, with no controller, when opi-cli exits.
 
 ## Pick a session
 
-`session status`, `session capabilities` and `detach` act on `--session <id>`, else on the only session the hub
-lists, detached or not. So do `opi debug stop-reason` and `opi control force`.
+A command that takes `--session <id>` acts on that session, else on the one `OPI_SESSION` names. A blank `OPI_SESSION`
+counts as unset. A session it names that is no longer open is an error; opi-cli never falls back to another one.
+
+`opi session attach` prints the new id as `to make it the default in this terminal, set OPI_SESSION=<id>`. It sets
+nothing. To set it in your shell:
+
+| Shell | Command |
+|---|---|
+| bash | `export OPI_SESSION=<id>` |
+| PowerShell | `$env:OPI_SESSION = "<id>"` |
+| cmd | `set OPI_SESSION=<id>` |
+
+`opi gdb` reads `OPI_SESSION` only when `--probe` is not given. `opi session watch` never reads it.
+
+With neither set, `session status`, `session capabilities` and `detach` act on the only session the hub lists,
+detached or not. So do `opi debug stop-reason` and `opi control force`.
 
 Every other command that picks a session counts only sessions that are not detached. With none or several to choose
 from, they exit 2 and name every session.
@@ -118,7 +132,8 @@ opi --json session watch
 
 `opi session watch` prints the snapshot, then one line per event, then the final document (`{"ended", "events"}`).
 With `--json` the output is JSON Lines. An event kind this build does not know is printed as the hub sent it. With
-`--session` it shows that session only. The line format is in [Feed lines](commands.md#feed-lines).
+`--session` it shows that session only; without it, every session, also when `OPI_SESSION` is set. The line format is
+in [Feed lines](commands.md#feed-lines).
 
 ### How it ends
 

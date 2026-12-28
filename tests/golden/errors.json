@@ -227,6 +227,10 @@
     "reason": null,
     "target_state_uncertain": null
   },
+  "not_halted": {
+    "pinned_by": "a_core_that_cannot_halt_exits_5_not_halted_with_its_state",
+    "unreached": "needs a core that is locked up or detached; the scripted worker keeps its core halted or running"
+  },
   "not_the_hub": {
     "action": null,
     "case": "hub stop --force, the recorded pid is a running program, not opi-hub",

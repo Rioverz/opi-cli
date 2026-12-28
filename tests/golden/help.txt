@@ -17,7 +17,7 @@ Commands:
   wp           Watchpoints; needs control, taken if no one holds it
   flash        The target's flash; needs control, taken if no one holds it
   control      Who controls a session
-  rtt          Print a session's RTT text as it arrives, until Ctrl-C; --input also sends stdin to the target
+  rtt          Print a session's RTT text as it arrives, until Ctrl-C, --until or --timeout; --input also sends stdin to the target
   semihosting  Print the firmware's semihosting console text as it arrives, until it exits; an error exit gives exit 12
   gdb          Print the line that connects GDB to a probe's session; opens one if none
   log          The session files opi-hub saves; never contacts a hub
@@ -259,7 +259,7 @@ Usage: opi session status [OPTIONS]
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -271,7 +271,7 @@ Usage: opi session detach [OPTIONS]
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -283,7 +283,7 @@ Usage: opi session watch [OPTIONS]
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      Only this session's events; it ends when that session closes
+      --session <ID>      Only this session's events; it ends when that session closes; OPI_SESSION is not read
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -295,7 +295,7 @@ Usage: opi session capabilities [OPTIONS]
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -383,6 +383,7 @@ Commands:
   reset        Reset the core and let it run
   reset-halt   Reset the core and halt it at the reset vector
   stop-reason  Show the run state and why the core last stopped; needs no control
+  wait-halted  Wait until the core halts, for at most --timeout-ms; needs no control
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
@@ -402,7 +403,7 @@ Options:
           Print one JSON document on stdout; everything else goes to stderr
 
       --session <ID>
-          The session, by default the only usable one, see docs/hub-and-sessions.md
+          The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
 
       --timeout-ms <MS>
           How long opi-hub waits for the halt; default: the hub's
@@ -423,7 +424,7 @@ Usage: opi debug run [OPTIONS]
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -435,7 +436,7 @@ Usage: opi debug step [OPTIONS]
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -452,7 +453,7 @@ Options:
           Print one JSON document on stdout; everything else goes to stderr
 
       --session <ID>
-          The session, by default the only usable one, see docs/hub-and-sessions.md
+          The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
 
       --client-id <NAME>
           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
@@ -470,7 +471,7 @@ Usage: opi debug reset-halt [OPTIONS]
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --timeout-ms <MS>   How long opi-hub waits for the halt; default: the hub's
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
@@ -483,7 +484,20 @@ Usage: opi debug stop-reason [OPTIONS]
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
+      --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+  -h, --help              Print help
+  -V, --version           Print version
+
+$ opi debug wait-halted --help
+Wait until the core halts, for at most --timeout-ms; needs no control
+
+Usage: opi debug wait-halted [OPTIONS] --timeout-ms <MS>
+
+Options:
+      --json              Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
+      --timeout-ms <MS>   How long to wait for the halt, 1 to 600000
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -511,7 +525,7 @@ Usage: opi reg list [OPTIONS]
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -526,7 +540,7 @@ Arguments:
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -542,7 +556,7 @@ Arguments:
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -589,7 +603,7 @@ Options:
           - 32: 32-bit accesses
 
       --session <ID>
-          The session, by default the only usable one, see docs/hub-and-sessions.md
+          The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
 
       --client-id <NAME>
           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
@@ -631,7 +645,7 @@ Options:
           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
 
       --session <ID>
-          The session, by default the only usable one, see docs/hub-and-sessions.md
+          The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
 
   -h, --help
           Print help (see a summary with '-h')
@@ -646,7 +660,7 @@ Usage: opi stack [OPTIONS]
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --elf <FILE>        The ELF file flashed on the target; loads its debug info first, which needs control
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
       --max-frames <N>    Most frames to walk; default: opi-hub's 64
@@ -678,7 +692,7 @@ Arguments:
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -693,7 +707,7 @@ Arguments:
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -727,7 +741,7 @@ Options:
           Print one JSON document on stdout; everything else goes to stderr
 
       --session <ID>
-          The session, by default the only usable one, see docs/hub-and-sessions.md
+          The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
 
       --access <ACCESS>
           Which accesses stop the core
@@ -756,7 +770,7 @@ Arguments:
 
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -813,7 +827,7 @@ Options:
           Accept a failed target check without asking
 
       --session <ID>
-          The session, by default the only usable one, see docs/hub-and-sessions.md
+          The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
 
   -h, --help
           Print help (see a summary with '-h')
@@ -829,7 +843,7 @@ Usage: opi flash erase [OPTIONS]
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
       --yes               Do not ask: yes to the erase and to a failed target check
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help              Print help
   -V, --version           Print version
@@ -856,27 +870,30 @@ Usage: opi control force [OPTIONS] --reason <TEXT>
 Options:
       --json              Print one JSON document on stdout; everything else goes to stderr
       --reason <TEXT>     Why, shown to every client of the session; required
-      --session <ID>      The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>      The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --client-id <NAME>  The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
       --yes               Do not ask; takes control as unattended, which opi-hub allows only when started with --allow-unattended-takeover
   -h, --help              Print help
   -V, --version           Print version
 
 $ opi rtt --help
-Print a session's RTT text as it arrives, until Ctrl-C; --input also sends stdin to the target
+Print a session's RTT text as it arrives, until Ctrl-C, --until or --timeout; --input also sends stdin to the target
 
 Usage: opi rtt [OPTIONS]
 
 Options:
       --json                         Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>                 The session, by default the only usable one, see docs/hub-and-sessions.md
-      --channel <N>                  The up channel to read [default: 0]
+      --session <ID>                 The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
+      --channel <N>                  The up channel to read; repeat it to read several, each line then starts with its channel [default: 0]
       --client-id <NAME>             The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
       --from <latest|oldest|OFFSET>  Where to start: latest for what comes next, oldest for what opi-hub kept, or a byte offset [default: latest]
       --input                        Also send stdin to the target; takes control for the run
-      --down-channel <N>             The down channel stdin goes to; default: --channel
+      --down-channel <N>             The down channel stdin goes to; default: --channel, required with several
       --elf <FILE>                   The image's ELF, which gives the control block address; no RAM scan
       --control-block <ADDRESS>      The control block's address, decimal or 0x hex; no RAM scan
+      --until <TEXT>                 Stop after the line that holds this text, 1 to 256 bytes; --from oldest also finds it in what opi-hub kept since the target's RTT was last attached
+      --timeout <SECONDS>            Stop after this time; exit 7 if --until is given and its text was not seen
+      --list                         List the target's RTT channels and exit
   -h, --help                         Print help
   -V, --version                      Print version
 
@@ -887,7 +904,7 @@ Usage: opi semihosting [OPTIONS]
 
 Options:
       --json                         Print one JSON document on stdout; everything else goes to stderr
-      --session <ID>                 The session, by default the only usable one, see docs/hub-and-sessions.md
+      --session <ID>                 The session; overrides OPI_SESSION; default: the only usable one, see docs/hub-and-sessions.md
       --from <latest|oldest|OFFSET>  Where to start: oldest for all opi-hub kept, latest for what comes next, or a byte offset [default: oldest]
       --client-id <NAME>             The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
   -h, --help                         Print help
@@ -901,12 +918,14 @@ Usage: opi gdb [OPTIONS]
 Options:
       --json
           Print one JSON document on stdout; everything else goes to stderr
+      --session <ID>
+          The session, in place of --probe; overrides OPI_SESSION, as --probe does
       --probe <SELECTOR|SERIAL|KIND|SERIAL-PREFIX>
           The probe: its selector or serial, else its kind or a serial prefix that only one probe matches
-      --force
-          Take control from whoever holds the session, then release it for GDB; asks first
       --client-id <NAME>
           The name this client shows opi-hub; overrides OPI_CLIENT_ID; default: your user name
+      --force
+          Take control from whoever holds the session, then release it for GDB; asks first
       --reason <TEXT>
           Why, shown to every client of the session; only with --force
       --yes

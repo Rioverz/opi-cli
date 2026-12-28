@@ -7,11 +7,12 @@ use std::time::Duration;
 
 use opi_client::{AccessError, ClientError};
 use opi_protocol::{
-    DiscoveryRecord, ErrorAction, ErrorCode, HUB_LOG_FILE, Method, RPC_API_VERSION, RpcErrorData,
-    SessionId,
+    DiscoveryRecord, ErrorAction, ErrorCode, HUB_LOG_FILE, HubStateReason, Method, RPC_API_VERSION,
+    RpcErrorData, SessionId,
 };
 use serde_json::{Value, json};
 
+use crate::SESSION_VARIABLE;
 use crate::exit_codes::{self, Exit};
 use crate::life::{HUB_OUTPUT_LOG, HUB_START_TIMEOUT};
 
@@ -123,6 +124,7 @@ own_names! {
     NoUserDirectory => "no_user_directory",
     NotConfirmed => "not_confirmed",
     NotElf => "not_elf",
+    NotHalted => "not_halted",
     NotTheHub => "not_the_hub",
     OutcomeUnknown => "outcome_unknown",
     OutputExists => "output_exists",
@@ -551,6 +553,21 @@ impl Failure {
         )
     }
 
+    /// Same failure, naming the session variable when its session is gone
+    pub(crate) fn naming_session_variable(mut self) -> Self {
+        let own = [OwnName::UnknownSession, OwnName::SessionClosed];
+        let reason = self.data.as_ref().map(|data| &data["code"]);
+        if own.iter().any(|name| name.as_str() == self.name)
+            || reason.is_some_and(|reason| *reason == HubStateReason::UnknownSession.as_str())
+        {
+            self.message = format!(
+                "{}; the session is from {SESSION_VARIABLE}",
+                self.message.trim_end_matches('.')
+            );
+        }
+        self
+    }
+
     /// Detached but target state uncertain
     pub fn target_state_uncertain(id: SessionId, outcome: &str, result: Value) -> Self {
         let mut failure = Self::own(
@@ -610,6 +627,14 @@ impl Failure {
                 "RTT down channel {channel} is full: the target took no byte, so the rest of the input was not sent"
             ),
         )
+    }
+
+    /// RTT run ended with the --until text not seen, run document as data
+    pub(crate) fn rtt_not_seen(exit: Exit, name: OwnName, not_seen: &str, document: Value) -> Self {
+        let message = format!("{}: {not_seen}", name.as_str());
+        let mut failure = Self::own(exit, name, message);
+        failure.data = Some(document);
+        failure
     }
 
     /// Session-changing call failed, target flagged when it may have run

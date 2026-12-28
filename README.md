@@ -88,8 +88,8 @@ opi session detach
 ```
 
 `--elf` lets `opi rtt` find the RTT control block from the image instead of scanning RAM. Ctrl-C ends the reader.
-With more than one session open, commands that act on a session, such as `flash` and `rtt`, need `--session <id>`;
-`opi session list` shows the ids. `opi gdb` takes `--probe` instead.
+With more than one session open, commands that act on a session, such as `flash` and `rtt`, need `--session <id>` or
+`OPI_SESSION`; `opi session list` shows the ids. `opi gdb` takes `--session` or `--probe`.
 
 `opi rtt` needs RTT in your firmware. Flashing and debugging work without it. For Rust firmware, the probe-rs
 project's [rtt-target](https://github.com/probe-rs/rtt-target) adds it. For C firmware, SEGGER's
@@ -118,7 +118,7 @@ Add `--help` to any command for its options.
 | `opi probe` | `list`, `vtref` |
 | `opi session` | `attach`, `list`, `status`, `detach`, `watch`, `capabilities` |
 | `opi target` | `list`, `search`, `resolve` |
-| `opi debug` | `halt`, `run`, `step`, `reset`, `reset-halt`, `stop-reason` |
+| `opi debug` | `halt`, `run`, `step`, `reset`, `reset-halt`, `stop-reason`, `wait-halted` |
 | `opi reg`, `opi mem` | read and write registers and memory |
 | `opi bp`, `opi wp` | set and clear breakpoints and watchpoints |
 | `opi flash` | `program`, `erase` |
@@ -136,6 +136,7 @@ Add `--help` to any command for its options.
 | `OPI_HUB_PORT` | The port the hub listens on. Read at hub start, so a running hub keeps its port until stopped | first free port from 8391 to 8399 |
 | `OPI_HUB_KEY_FILE` | A copy of the hub's `access.key`, for a hub at a given URL | the key in the hub's run folder |
 | `OPI_HUB_DATA_DIR` | The hub's data folder | per-user folder of the platform |
+| `--session <id>` or `OPI_SESSION` | The session a command acts on | the only open session; most commands count only sessions that are not detached |
 | `--client-id <name>` or `OPI_CLIENT_ID` | The name this client shows the hub | your user name, then `opi-cli` |
 | `--json` | One JSON document on stdout | text |
 

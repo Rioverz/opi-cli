@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::str::FromStr;
+use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use opi_client::TrustSource;
@@ -114,7 +115,7 @@ pub enum Command {
         #[command(subcommand)]
         verb: ControlVerb,
     },
-    /// Print a session's RTT text as it arrives, until Ctrl-C; --input also sends stdin to the target
+    /// Print a session's RTT text as it arrives, until Ctrl-C, --until or --timeout; --input also sends stdin to the target
     Rtt(RttArgs),
     #[command(
         about = "Print the firmware's semihosting console text as it arrives, until it exits; an error \
@@ -155,6 +156,70 @@ pub enum Command {
         /// The shell the script is for
         shell: CompletionShell,
     },
+}
+
+impl Command {
+    /// Session named on the command line, open for the session variable
+    ///
+    ///   return: None when the command never reads the variable
+    pub(crate) fn session_mut(&mut self) -> Option<&mut Option<SessionId>> {
+        let arg = match self {
+            Self::Session { verb } => match verb {
+                SessionVerb::Status { session }
+                | SessionVerb::Detach { session }
+                | SessionVerb::Capabilities { session } => session,
+                // Watch with no session flag shows every session
+                SessionVerb::Attach { .. } | SessionVerb::List | SessionVerb::Watch { .. } => {
+                    return None;
+                }
+            },
+            Self::Debug { verb } => match verb {
+                DebugVerb::Halt { session, .. }
+                | DebugVerb::Run { session }
+                | DebugVerb::Step { session }
+                | DebugVerb::Reset { session }
+                | DebugVerb::ResetHalt { session, .. }
+                | DebugVerb::StopReason { session }
+                | DebugVerb::WaitHalted { session, .. } => session,
+            },
+            Self::Reg { verb } => match verb {
+                RegVerb::List { session }
+                | RegVerb::Read { session, .. }
+                | RegVerb::Write { session, .. } => session,
+            },
+            Self::Mem { verb } => match verb {
+                MemVerb::Read { session, .. } | MemVerb::Write { session, .. } => session,
+            },
+            Self::Bp { verb } => match verb {
+                BpVerb::Set { at } | BpVerb::Clear { at } => &mut at.session,
+            },
+            Self::Wp { verb } => match verb {
+                WpVerb::Set { at, .. } | WpVerb::Clear { at } => &mut at.session,
+            },
+            Self::Flash { verb } => match verb {
+                FlashVerb::Program { session, .. } | FlashVerb::Erase { session, .. } => session,
+            },
+            Self::Control { verb } => match verb {
+                ControlVerb::Force { session, .. } => session,
+            },
+            Self::Stack(args) => &mut args.session,
+            Self::Rtt(args) => &mut args.session,
+            Self::Semihosting(args) => &mut args.session,
+            // A named probe picks the session
+            Self::Gdb(args) => return args.probe.is_none().then_some(&mut args.session),
+            Self::Doctor
+            | Self::Hub { .. }
+            | Self::Probe { .. }
+            | Self::Target { .. }
+            | Self::Log { .. }
+            | Self::Sym { .. }
+            | Self::Diagnostics { .. }
+            | Self::Update { .. }
+            | Self::Commands
+            | Self::Completions { .. } => return None,
+        };
+        Some(&mut arg.session)
+    }
 }
 
 /// Completions help: how each shell loads the script
@@ -276,8 +341,11 @@ pub enum SessionVerb {
     },
     /// Print the sessions' events as they happen, until Ctrl-C
     Watch {
-        /// Only this session's events; it ends when that session closes
-        #[arg(long, value_name = "ID")]
+        #[arg(
+            long,
+            value_name = "ID",
+            help = "Only this session's events; it ends when that session closes; OPI_SESSION is not read"
+        )]
         session: Option<SessionId>,
     },
     /// Show what a session can do: debug, flash, breakpoints, watchpoints, transport
@@ -316,9 +384,12 @@ pub struct AttachArgs {
 /// Session flag
 #[derive(Debug, Args)]
 pub struct SessionArg {
-    /// The session, by default the only usable one, see
-    /// docs/hub-and-sessions.md
-    #[arg(long, value_name = "ID")]
+    #[arg(
+        long,
+        value_name = "ID",
+        help = "The session; overrides OPI_SESSION; default: the only usable one, see \
+                docs/hub-and-sessions.md"
+    )]
     pub session: Option<SessionId>,
 }
 
@@ -386,6 +457,13 @@ pub enum DebugVerb {
         #[command(flatten)]
         session: SessionArg,
     },
+    /// Wait until the core halts, for at most --timeout-ms; needs no control
+    WaitHalted {
+        #[command(flatten)]
+        session: SessionArg,
+        #[command(flatten)]
+        timeout: WaitTimeoutArg,
+    },
 }
 
 /// Halt wait flag
@@ -394,6 +472,21 @@ pub struct TimeoutArg {
     /// How long opi-hub waits for the halt; default: the hub's
     #[arg(long, value_name = "MS")]
     pub timeout_ms: Option<u32>,
+}
+
+/// Longest halt wait in ms, ten minutes
+pub const MAX_WAIT_HALTED_MS: u32 = 600_000;
+
+/// Halt wait bound of `debug wait-halted`
+#[derive(Debug, Args)]
+pub struct WaitTimeoutArg {
+    /// How long to wait for the halt, 1 to 600000
+    #[arg(
+        long,
+        value_name = "MS",
+        value_parser = clap::value_parser!(u32).range(1..=i64::from(MAX_WAIT_HALTED_MS))
+    )]
+    pub timeout_ms: u32,
 }
 
 /// `opi reg ...`
@@ -756,16 +849,16 @@ pub fn advanced_options() -> Vec<(String, String)> {
 pub struct RttArgs {
     #[command(flatten)]
     pub session: SessionArg,
-    /// The up channel to read
-    #[arg(long, value_name = "N", default_value_t = 0)]
-    pub channel: u32,
+    /// The up channel to read; repeat it to read several, each line then starts with its channel
+    #[arg(long, value_name = "N", default_values_t = [0])]
+    pub channel: Vec<u32>,
     /// Where to start: latest for what comes next, oldest for what opi-hub kept, or a byte offset
     #[arg(long, value_name = "latest|oldest|OFFSET", default_value = "latest", value_parser = parse_from)]
     pub from: RttFrom,
     /// Also send stdin to the target; takes control for the run
     #[arg(long)]
     pub input: bool,
-    /// The down channel stdin goes to; default: --channel
+    /// The down channel stdin goes to; default: --channel, required with several
     #[arg(long, value_name = "N", requires = "input")]
     pub down_channel: Option<u32>,
     /// The image's ELF, which gives the control block address; no RAM scan
@@ -774,6 +867,31 @@ pub struct RttArgs {
     /// The control block's address, decimal or 0x hex; no RAM scan
     #[arg(long, value_name = "ADDRESS", value_parser = number::u64_value)]
     pub control_block: Option<u64>,
+    /// Stop after the line that holds this text, 1 to 256 bytes; --from oldest also finds it in what opi-hub kept since
+    /// the target's RTT was last attached
+    #[arg(long, value_name = "TEXT", conflicts_with = "input", value_parser = parse_until)]
+    pub until: Option<String>,
+    /// Stop after this time; exit 7 if --until is given and its text was not seen
+    #[arg(long, value_name = "SECONDS", conflicts_with = "input", value_parser = number::seconds)]
+    pub timeout: Option<Duration>,
+    /// List the target's RTT channels and exit
+    #[arg(long, conflicts_with_all = ["input", "from", "until", "timeout"])]
+    pub list: bool,
+}
+
+/// Most bytes of the text to stop at, as in opi-mcp
+const MAX_UNTIL_BYTES: usize = 256;
+
+/// Parse the text to stop at, 1 to max bytes
+fn parse_until(text: &str) -> Result<String, String> {
+    if (1..=MAX_UNTIL_BYTES).contains(&text.len()) {
+        Ok(text.to_owned())
+    } else {
+        Err(format!(
+            "the text must be 1 to {MAX_UNTIL_BYTES} bytes, not {}",
+            text.len()
+        ))
+    }
 }
 
 /// `opi semihosting`
@@ -822,6 +940,13 @@ pub struct StackArgs {
 /// `opi gdb ...`
 #[derive(Debug, Args)]
 pub struct GdbArgs {
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "probe",
+        help = "The session, in place of --probe; overrides OPI_SESSION, as --probe does"
+    )]
+    pub session: Option<SessionId>,
     /// The probe: its selector or serial, else its kind or a serial prefix that only one probe matches
     #[arg(long, value_name = "SELECTOR|SERIAL|KIND|SERIAL-PREFIX")]
     pub probe: Option<String>,

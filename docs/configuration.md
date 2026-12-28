@@ -99,6 +99,7 @@ The same holds for `opi session attach`, `opi probe vtref`, `opi target resolve`
 | `OPI_HUB_KEY_FILE` | A copy of a hub's `access.key`. With `--hub` or `OPI_HUB_URL`, the key that hub must prove. |
 | `OPI_HUB_DATA_DIR` | The hub's data folder: its run files, its logs and `opi-cli.json`. |
 | `OPI_CLIENT_ID` | The `--client-id` default, before the user name. |
+| `OPI_SESSION` | The session of a command given no `--session`. Blank counts as unset. See [Pick a session](hub-and-sessions.md#pick-a-session). |
 | `USERNAME`, `USER` | The user name for the `--client-id` default. `USERNAME` is read first. |
 | `XDG_STATE_HOME` | On Linux, the account state folder, which holds the hub keys `opi hub trust` saved. |
 | `LOCALAPPDATA` | On Windows, the same folder. |

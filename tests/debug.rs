@@ -294,3 +294,301 @@ async fn a_connection_closed_during_debug_run_is_exit_9_outcome_unknown() {
     let error = document(&output);
     assert_eq!(error["error"]["name"], "outcome_unknown", "{error}");
 }
+
+mod wait_halted {
+    //! `opi debug wait-halted` against a scripted stub hub
+
+    use super::common::hub::{
+        Requests, STUB_SESSION, closing, code, hub_stopping, methods, notification, opi_at,
+        overflowed, pinging_hub, stdout, stub_status, unknown_session, upon, watched,
+    };
+    use super::common::{document, opi};
+    use serde_json::{Value, json};
+    use std::process::Output;
+    use std::time::{Duration, Instant};
+
+    /// Wait bound of every run that must end on its own
+    const LONG_WAIT_MS: &str = "20000";
+
+    /// Wait bound of runs that must time out
+    const SHORT_WAIT_MS: &str = "300";
+
+    /// Well under `LONG_WAIT_MS`: the wait ended on what it saw
+    const PROMPT: Duration = Duration::from_secs(10);
+
+    /// Stub session status in `run_state`, halted on a breakpoint
+    fn status(run_state: &str) -> Value {
+        let mut status = stub_status(run_state, &Value::Null);
+        if run_state == "halted" {
+            status["stop_reason"] = json!("breakpoint");
+        }
+        status
+    }
+
+    /// `session.state_changed` of the stub session into `run_state`
+    fn changed(event_seq: u64, run_state: &str) -> Value {
+        notification(
+            "session.state_changed",
+            &json!({"event_seq": event_seq, "session_id": STUB_SESSION,
+                "status": status(run_state), "time_ms": 1_000 + event_seq}),
+        )
+    }
+
+    /// Hub of the one stub session: list, these status answers in turn, subscribes in turn
+    async fn hub(statuses: &[Value], subscribes: &[Value]) -> (String, Requests) {
+        let mut answers = vec![(
+            "session.list",
+            json!({"result": {"sessions": [status("running")]}}),
+        )];
+        answers.extend(
+            statuses
+                .iter()
+                .map(|status| ("session.status", status.clone())),
+        );
+        answers.extend(
+            subscribes
+                .iter()
+                .map(|watch| ("session.subscribe", watch.clone())),
+        );
+        pinging_hub(answers).await
+    }
+
+    fn answer(status: &Value) -> Value {
+        json!({ "result": status })
+    }
+
+    async fn wait(url: &str, json: bool, timeout_ms: &str) -> (Output, Duration) {
+        let mut words = vec!["debug", "wait-halted", "--timeout-ms", timeout_ms];
+        if json {
+            words.insert(0, "--json");
+        }
+        let started = Instant::now();
+        let output = opi_at(url, &words).await;
+        (output, started.elapsed())
+    }
+
+    /// Output of `opi debug stop-reason` on a hub whose status is halted
+    async fn stop_reason_of_halted(json: bool) -> Output {
+        let (url, _) = hub(&[answer(&status("halted"))], &[watched(&[])]).await;
+        let mut words = vec!["debug", "stop-reason"];
+        if json {
+            words.insert(0, "--json");
+        }
+        opi_at(&url, &words).await
+    }
+
+    /// Exit 0 with the same json and human line as stop-reason on a halted core
+    async fn assert_ends_halted(url_for: impl AsyncFn() -> String) {
+        let (output, took) = wait(&url_for().await, true, LONG_WAIT_MS).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        assert!(took < PROMPT, "took {took:?}");
+        let waited = document(&output);
+        assert_eq!(waited["result"]["session_id"], STUB_SESSION, "{waited}");
+        assert_eq!(waited["result"]["run_state"], "halted", "{waited}");
+        assert_eq!(waited["result"]["stop_reason"], "breakpoint", "{waited}");
+        assert_eq!(waited, document(&stop_reason_of_halted(true).await));
+
+        let (output, _) = wait(&url_for().await, false, LONG_WAIT_MS).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        assert_eq!(
+            stdout(&output),
+            stdout(&stop_reason_of_halted(false).await),
+            "{output:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_already_halted_core_ends_the_wait_at_once_as_stop_reason_prints_it() {
+        assert_ends_halted(async || hub(&[answer(&status("halted"))], &[watched(&[])]).await.0)
+            .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_running_core_that_halts_later_ends_the_wait_with_the_halt() {
+        assert_ends_halted(async || {
+            let later = [upon("session.status"), changed(2, "halted")];
+            hub(&[answer(&status("running"))], &[watched(&later)])
+                .await
+                .0
+        })
+        .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_halt_between_subscribe_and_status_read_is_still_seen() {
+        // The halt notice goes out before the running reply of the status read
+        assert_ends_halted(async || {
+            let gap = super::common::hub::late(
+                &[changed(2, "halted")],
+                Duration::from_millis(200),
+                &answer(&status("running")),
+            );
+            hub(&[gap], &[watched(&[])]).await.0
+        })
+        .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_halt_of_another_session_does_not_end_the_wait() {
+        let mut other = changed(2, "halted");
+        for id in ["/params/session_id", "/params/status/session_id"] {
+            *other.pointer_mut(id).unwrap() = json!("sess-0000000000000000000000000000002b");
+        }
+        other["params"]["status"]["stop_reason"] = json!("step");
+        let later = [upon("session.status"), other, changed(3, "halted")];
+        let (url, _) = hub(&[answer(&status("running"))], &[watched(&later)]).await;
+        let (output, _) = wait(&url, true, LONG_WAIT_MS).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        let result = &document(&output)["result"];
+        assert_eq!(result["session_id"], STUB_SESSION, "{result}");
+        assert_eq!(result["stop_reason"], "breakpoint", "{result}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_detached_session_beside_the_open_one_needs_no_session_flag() {
+        let mut detached = status("detached");
+        detached["session_id"] = json!("sess-0000000000000000000000000000002b");
+        let sessions = json!({"result": {"sessions": [detached, status("halted")]}});
+        let (url, _) = pinging_hub(vec![
+            ("session.list", sessions),
+            ("session.status", answer(&status("halted"))),
+            ("session.subscribe", watched(&[])),
+        ])
+        .await;
+        let (output, _) = wait(&url, true, LONG_WAIT_MS).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        let waited = document(&output);
+        assert_eq!(waited["result"]["session_id"], STUB_SESSION, "{waited}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn no_halt_in_time_exits_7_timeout_and_only_reads_the_hub() {
+        let (url, requests) = hub(&[answer(&status("running"))], &[watched(&[])]).await;
+        let (output, _) = wait(&url, true, SHORT_WAIT_MS).await;
+        assert_eq!(code(&output), Some(7), "{output:?}");
+        let error = &document(&output)["error"];
+        assert_eq!(error["name"], "timeout", "{error}");
+        let message = error["message"].as_str().unwrap();
+        assert!(
+            message.contains(STUB_SESSION) && message.contains(&format!("{SHORT_WAIT_MS} ms")),
+            "{message}"
+        );
+        let reads = [
+            "hub.negotiate",
+            "session.list",
+            "session.subscribe",
+            "session.status",
+        ];
+        let seen = methods(&requests);
+        assert!(
+            seen.iter().all(|method| reads.contains(&method.as_str())),
+            "{seen:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_core_that_cannot_halt_exits_5_not_halted_with_its_state() {
+        for run_state in ["locked_up", "detached", "frozen"] {
+            // Read at once, and as a later event of a running core
+            let read = hub(&[answer(&status(run_state))], &[watched(&[])]).await.0;
+            let later = [upon("session.status"), changed(2, run_state)];
+            let event = hub(&[answer(&status("running"))], &[watched(&later)])
+                .await
+                .0;
+            for url in [read, event] {
+                let (output, took) = wait(&url, true, LONG_WAIT_MS).await;
+                assert_eq!(code(&output), Some(5), "{run_state}: {output:?}");
+                assert!(took < PROMPT, "{run_state}: took {took:?}");
+                let error = &document(&output)["error"];
+                assert_eq!(error["name"], "not_halted", "{error}");
+                assert_eq!(error["data"]["run_state"], run_state, "{error}");
+                assert!(
+                    error["data"]
+                        .as_object()
+                        .unwrap()
+                        .contains_key("stop_reason"),
+                    "{error}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_lost_subscription_subscribes_and_reads_again() {
+        let later = [upon("session.status"), overflowed(2, 3)];
+        let (url, requests) = hub(
+            &[answer(&status("running")), answer(&status("halted"))],
+            &[watched(&later), watched(&[])],
+        )
+        .await;
+        let (output, took) = wait(&url, true, LONG_WAIT_MS).await;
+        assert_eq!(code(&output), Some(0), "{output:?}");
+        assert!(took < PROMPT, "took {took:?}");
+        assert_eq!(document(&output)["result"]["run_state"], "halted");
+        let seen = methods(&requests);
+        let count = |name: &str| seen.iter().filter(|method| *method == name).count();
+        assert_eq!(count("session.subscribe"), 2, "{seen:?}");
+        assert_eq!(count("session.status"), 2, "{seen:?}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_stopping_hub_or_a_closed_stream_ends_the_wait_with_exit_3() {
+        for (end, cause) in [(hub_stopping(), "stopping"), (closing(), "closed")] {
+            let later = [upon("session.status"), end];
+            let (url, _) = hub(&[answer(&status("running"))], &[watched(&later)]).await;
+            let (output, took) = wait(&url, true, LONG_WAIT_MS).await;
+            assert_eq!(code(&output), Some(3), "{cause}: {output:?}");
+            assert!(took < PROMPT, "{cause}: took {took:?}");
+            let error = &document(&output)["error"];
+            assert_eq!(error["name"], "connection_closed", "{error}");
+            assert!(
+                error["message"].as_str().unwrap().contains(cause),
+                "{error}"
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_closed_session_answers_as_stop_reason_does() {
+        let (url, _) = hub(&[unknown_session()], &[watched(&[])]).await;
+        let (waited, _) = wait(&url, true, LONG_WAIT_MS).await;
+        let stop = opi_at(&url, &["--json", "debug", "stop-reason"]).await;
+        assert_ne!(code(&waited), Some(0), "{waited:?}");
+        assert_eq!(code(&waited), code(&stop), "{waited:?} {stop:?}");
+        assert_eq!(
+            document(&waited)["error"]["name"],
+            document(&stop)["error"]["name"],
+            "{waited:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_wait_bound_is_1_to_600000_ms() {
+        let (url, requests) = hub(&[answer(&status("halted"))], &[watched(&[])]).await;
+        for refused in ["0", "600001"] {
+            let (output, _) = wait(&url, true, refused).await;
+            assert_eq!(code(&output), Some(2), "{refused}: {output:?}");
+            let error = String::from_utf8_lossy(&output.stderr);
+            assert!(error.contains("is not in 1..=600000"), "{error}");
+        }
+        assert_eq!(methods(&requests), Vec::<String>::new());
+        for accepted in ["1", "600000"] {
+            let (output, _) = wait(&url, true, accepted).await;
+            assert_ne!(code(&output), Some(2), "{accepted}: {output:?}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn no_hub_exits_3_hub_not_running() {
+        let output = tokio::task::spawn_blocking(|| {
+            opi(
+                &["--json", "debug", "wait-halted", "--timeout-ms", "1000"],
+                &[],
+            )
+        })
+        .await
+        .unwrap();
+        assert_eq!(code(&output), Some(3), "{output:?}");
+        assert_eq!(document(&output)["error"]["name"], "hub_not_running");
+    }
+}
