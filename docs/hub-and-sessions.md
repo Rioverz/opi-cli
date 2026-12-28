@@ -165,6 +165,11 @@ A deadline that passes exits 7, and the effect is unknown there too. A flash exi
 [RTT and flash](rtt-and-flash.md)). Both print the warning that the target may have changed, and the JSON error has
 `target_state_uncertain` true.
 
+After opi-hub loses the link to a probe, or has to replace its worker for another reason, it attaches to the target
+again by itself. If that works, the session goes on, but its breakpoints and watchpoints are gone: set them again. If
+that attach could not clear the watchpoints, they stay: clear each with `opi wp clear` before you set it again. If the
+attach fails, the session is detached: attach again with `opi session attach`.
+
 ## Test with a private hub
 
 A script or a CI job can run its own hub, apart from any hub on the machine. Point `OPI_HUB_DATA_DIR` at a new
