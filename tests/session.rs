@@ -1537,9 +1537,9 @@ async fn sigterm_ends_a_watch_interrupted() {
     hub.shutdown().await;
 }
 
-/// JSON watch of many events, stdout never read, returned once full
+/// JSON watch of many events and its stdout, unread, returned once full
 #[cfg(unix)]
-async fn full_stdout_watch() -> (std::process::Child, tempfile::TempDir) {
+async fn full_stdout_watch() -> (std::process::Child, std::io::PipeReader, tempfile::TempDir) {
     let url = common::hub::fake_hub_with_events(
         common::hub::accepted(),
         Vec::new(),
@@ -1548,18 +1548,27 @@ async fn full_stdout_watch() -> (std::process::Child, tempfile::TempDir) {
     )
     .await;
     let args = ["--json", "--hub", &url, "session", "watch"];
-    let watch = common::spawn(&args);
+    let (unread, writer) = std::io::pipe().unwrap();
+    let (mut command, data) = common::opi_command(&args);
+    let watch = command.stdout(writer.try_clone().unwrap()).spawn().unwrap();
+    // The command holds a write end too
+    drop(command);
     // Stdout full, one send waiting for room
-    tokio::time::sleep(common::FILL_WAIT).await;
-    watch
+    common::filled(writer).await;
+    (watch, unread, data)
 }
 
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_second_signal_exits_a_watch_whose_stdout_is_full() {
-    let (mut child, _data) = full_stdout_watch().await;
+    let (mut child, _unread, _data) = full_stdout_watch().await;
     interrupt(&child);
     tokio::time::sleep(common::SECOND_SIGNAL_GAP).await;
+    // Stall proven: the first signal alone did not end it
+    assert!(
+        child.try_wait().unwrap().is_none(),
+        "ended at the first signal"
+    );
     interrupt(&child);
     let exit = common::ended_within(&mut child, common::SIGNAL_MARGIN, "opi session watch").await;
     assert_eq!(exit, Some(0));
@@ -1568,11 +1577,11 @@ async fn a_second_signal_exits_a_watch_whose_stdout_is_full() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_signal_while_a_send_waits_on_full_stdout_drops_that_event() {
-    let (mut child, _data) = full_stdout_watch().await;
+    let (mut child, unread, _data) = full_stdout_watch().await;
     interrupt(&child);
     tokio::time::sleep(common::SECOND_SIGNAL_GAP).await;
     // Read on its own thread, so a watch that never ends fails the bound
-    let read = common::stdout_lines(child.stdout.take().unwrap());
+    let read = common::stdout_lines(unread);
     let exit = common::ended_within(&mut child, common::SIGNAL_MARGIN, "opi session watch").await;
     assert_eq!(exit, Some(0));
     let lines: Vec<String> = read.iter().collect();

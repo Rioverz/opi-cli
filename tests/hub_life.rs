@@ -46,10 +46,6 @@ const HUNG_ACCEPTED_FILE: &str = "fake-hub.accepted";
 const HELD_SETTLE: Duration = Duration::from_secs(2);
 /// Wait for a watch to subscribe, then for the read it shows
 const ISSUE_BOUND: Duration = Duration::from_secs(10);
-/// Ten status poll intervals, so one poll starts and hangs
-///
-/// At most half the Short Status deadline, so it is still in flight
-const POLL_SETTLE: Duration = Duration::from_secs(1);
 /// opi-hub timing line of one worker exchange
 const EXCHANGE_LINE: &str = "TIMING hub-worker ";
 /// Process start, connect and the CLI poll past the stop wait
@@ -764,7 +760,8 @@ fn a_stop_waits_for_the_hub_to_end_a_held_read() {
 fn a_stop_waits_for_the_hub_to_end_a_hung_status_poll() {
     let mut install = Install::new(Hub::Real);
     install.vars.push((TIMING_ENV.to_owned(), "1".into()));
-    install.worker_args(&["status-hang"]);
+    let commands = install.dir.path().join("worker-commands.log");
+    install.worker_args(&["status-hang", "--command-log", commands.to_str().unwrap()]);
     attach_one(&install);
     // The worker hangs status polls only once the core runs
     let run = install.opi(&["--json", "debug", "run"]);
@@ -775,8 +772,16 @@ fn a_stop_waits_for_the_hub_to_end_a_hung_status_poll() {
         "no run\n{}",
         install.logs()
     );
-    // No hub signal marks a poll in flight, so a named settle
-    std::thread::sleep(POLL_SETTLE);
+    // The worker logs a command, in lower case, before it hangs on it
+    let deadline = Instant::now() + LOG_BOUND;
+    while !common::hub::log_lines(&commands)
+        .iter()
+        .skip_while(|line| *line != "run")
+        .any(|line| line == "status")
+    {
+        assert!(Instant::now() < deadline, "no status poll after the run");
+        std::thread::sleep(Duration::from_millis(50));
+    }
     let started = Instant::now();
     let output = install.opi(&["--json", "hub", "stop", "--yes"]);
     let took = started.elapsed();

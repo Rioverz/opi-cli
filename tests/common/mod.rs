@@ -282,6 +282,37 @@ pub fn spawn(args: &[&str]) -> (Child, tempfile::TempDir) {
     (command.spawn().unwrap(), data)
 }
 
+/// Wait until the child's pipe is full, then for its queue behind to fill
+///
+/// writer: the test's copy of the write end, dropped here so a read can end
+#[cfg(target_os = "linux")]
+pub async fn filled(writer: std::io::PipeWriter) {
+    use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+    use std::os::fd::AsFd;
+
+    let started = Instant::now();
+    // The write end polls ready while the pipe has room
+    while poll(
+        &mut [PollFd::new(writer.as_fd(), PollFlags::POLLOUT)],
+        PollTimeout::ZERO,
+    )
+    .unwrap()
+        > 0
+    {
+        assert!(started.elapsed() < LINE_BOUND, "the pipe never filled");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    drop(writer);
+    tokio::time::sleep(FILL_WAIT).await;
+}
+
+/// Wait for the child to fill its pipe, no signal of a full one here
+#[cfg(not(target_os = "linux"))]
+pub async fn filled(writer: std::io::PipeWriter) {
+    drop(writer);
+    tokio::time::sleep(FILL_WAIT).await;
+}
+
 /// Child exit code within bound, else kill and fail
 pub async fn ended_within(child: &mut Child, bound: Duration, what: &str) -> Option<i32> {
     let started = Instant::now();
