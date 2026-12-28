@@ -269,16 +269,12 @@ fn rotate_that_cannot_write_a_key_file_exits_3_hub_access() {
     }
 }
 
-#[cfg(unix)]
 #[test]
-fn rotate_in_a_folder_it_cannot_write_exits_3_hub_access() {
-    use std::os::unix::fs::PermissionsExt;
-
+fn rotate_that_cannot_take_its_lock_exits_3_hub_access() {
+    // A folder where the lock file belongs stops root too, file modes do not
     let data = temp_dir();
-    let mode = |bits| std::fs::Permissions::from_mode(bits);
-    std::fs::set_permissions(data.path(), mode(0o500)).unwrap();
+    std::fs::create_dir(data.path().join(opi_identity::STATE_LOCK_FILE)).unwrap();
     assert_rotate_has_no_access(data.path());
-    std::fs::set_permissions(data.path(), mode(0o700)).unwrap();
 }
 
 #[test]
