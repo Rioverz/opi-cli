@@ -236,8 +236,9 @@ async fn an_available_probe_exits_0_ready_with_the_whole_document() {
     );
     assert!(log_line.contains("(on the hub's machine)"), "{out}");
     assert!(lines_from(&out, "Hub output log: ").is_empty(), "{out}");
-    assert!(
-        line_from(&out, "Next: ").starts_with("Next: opi session attach"),
+    assert_eq!(
+        line_from(&out, "Next: "),
+        "Next: opi session attach",
         "{out}"
     );
     assert!(
@@ -454,8 +455,14 @@ async fn two_free_probes_are_both_named_as_ones_to_attach_and_a_denied_one_is_no
     let output = opi_at(&url, &["doctor"]).await;
     assert_eq!(code(&output), Some(0), "{output:?}");
     let advice = advice_of(&stdout(&output));
-    assert!(
-        advice.contains("free-a") && advice.contains("free-b"),
+    assert_eq!(
+        line_from(&advice, "Next: "),
+        "Next: opi session attach --probe free-a",
+        "{advice}"
+    );
+    assert_eq!(
+        line_from(&advice, "  or: "),
+        "  or: opi session attach --probe free-b",
         "{advice}"
     );
     assert!(!advice.contains("denied"), "{advice}");
@@ -517,6 +524,35 @@ async fn a_probe_in_use_with_no_session_yet_exits_0_as_attaching() {
         line_from(&out, "Probe: stub-probe").ends_with("in use in this hub (attaching)"),
         "{out}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_free_probe_beside_one_in_use_is_named_in_the_only_attach_command() {
+    let mut answers = stub_answers(None, true, "allowed", "ok");
+    let probes = answers[1].1["result"]["probes"].as_array_mut().unwrap();
+    let mut free = probes[0].clone();
+    free["selector"] = json!("free");
+    free["attaching"] = json!(false);
+    probes.push(free);
+    let (url, _) = recording_hub(true, answers).await;
+
+    // Attach counts the probe in use too, so the command needs --probe
+    let (exit, found) = json_run(&url, &["doctor"]).await;
+    assert_eq!(exit, Some(0), "{found}");
+    assert_eq!(
+        found["result"]["next"], "opi session attach --probe free",
+        "{found}"
+    );
+
+    let output = opi_at(&url, &["doctor"]).await;
+    assert_eq!(code(&output), Some(0), "{output:?}");
+    let out = stdout(&output);
+    assert_eq!(
+        line_from(&out, "Next: "),
+        "Next: opi session attach --probe free",
+        "{out}"
+    );
+    assert!(lines_from(&out, "  or: ").is_empty(), "{out}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
