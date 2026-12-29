@@ -1,1 +1,0 @@
-When opi-cli cannot read one member of the hub's error data, it now still shows the reason, action and other details it can read, and picks the exit code from them. Before, it showed none of them and always exited 9.

@@ -1,2 +1,0 @@
-- `opi session attach` prints the wire protocol in use, and `opi doctor` names every free probe.
-- When `opi target resolve` cannot identify the chip, it points at `opi target search <part>`.

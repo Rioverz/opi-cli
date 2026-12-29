@@ -1,2 +1,0 @@
-When a running opi-hub uses another Hub API than this opi, commands now say so, name both versions and give the next step. For a hub found through its discovery file, they used to say that no opi-hub answers, or that it did not start.
-`opi hub stop --force` now says that such an opi-hub speaks another Hub API when it asks to end it. When the recorded pid is another program and that hub does not answer, it says which file to delete if the hub no longer runs.
