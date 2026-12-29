@@ -1,1 +1,0 @@
-`opi rtt --from oldest` no longer says that the target's RTT was attached again before it prints text that opi-hub had kept. The note now says `RTT reading started again` and comes only where opi-hub started to read again.

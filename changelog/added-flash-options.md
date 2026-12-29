@@ -1,2 +1,0 @@
-- `opi flash program` takes `--preverify`, `--chip-erase`, `--skip-section`, `--disable-double-buffering` and `--halt`.
-- `opi flash erase` can erase an address range (`--start`, `--end`) or every flash region (`--all`).
