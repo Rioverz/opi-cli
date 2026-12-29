@@ -122,4 +122,6 @@ jobs:
       - name: The skip list matches what ran
         if: always()
         working-directory: opi-cli
-        run: python ci/windows_skips.py check ../tests.log
+        run: |
+          python -m unittest discover -s ci -p 'test_*.py'
+          python ci/windows_skips.py check ../tests.log
