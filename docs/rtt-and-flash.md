@@ -47,7 +47,7 @@ symbol-table order, as the hub's debug engine does.
 
 | What happens | Exit |
 |---|---|
-| Ctrl-C (Ctrl-Break on Windows) or SIGTERM, from its start on. With `--input`, control is released first. The end is `"ended": "interrupted"`, and the stderr line starts `rtt ended: interrupted`. Stopping it with the `timeout` command ends this way too: opi exits 0, `timeout` itself returns 124 | 0 |
+| Ctrl-C (or Ctrl-Break on Windows) or SIGTERM, from its start on. With `--input`, control is released first. The end is `"ended": "interrupted"`, and the stderr line starts `rtt ended: interrupted`. Stopping it with the `timeout` command ends this way too: opi exits 0, `timeout` itself returns 124 | 0 |
 | `--until <text>` was seen and its line printed (`"ended": "text_found"`) | 0 |
 | `--timeout <seconds>` passed (`"ended": "timeout"`) | 0, or 7 with `--until` when its text was not seen |
 | The reader closes stdout (`stdout_closed`; on Linux, at once for a pipe) | 0 |
@@ -225,7 +225,7 @@ erase, program, verify) counts whole flash sectors, so its total can exceed the 
 
 ## Ctrl-C during a flash
 
-Ctrl-C (Ctrl-Break on Windows) or SIGTERM acts in two stages.
+Ctrl-C (or Ctrl-Break on Windows) or SIGTERM acts in two stages.
 
 ### Before the request is sent
 

@@ -6,7 +6,7 @@ Thanks for helping with opi-cli. This page covers how to build and test a change
 
 `docs/development.md` is the source of the command list. If the two differ, that page wins.
 
-Install Rust and, on Linux, `libudev-dev` and `pkg-config` first. The README's [Build from source and test](README.md#build-from-source-and-test) section has the details.
+Install Rust, Git and a C compiler first.
 
 Run these checks from the repository root:
 

@@ -140,7 +140,7 @@ in [Feed lines](commands.md#feed-lines).
 | What happens | Exit |
 |---|---|
 | The watched session closes | 0 |
-| Ctrl-C (Ctrl-Break on Windows) or SIGTERM | 0 |
+| Ctrl-C (or Ctrl-Break on Windows) or SIGTERM | 0 |
 | The reader closes stdout (on Linux, with stdout a pipe, at once, even when nothing is printed) | 0 |
 | The hub stops. The final document is `{"ended": "hub_stopped", "events", "cause"}` and `opi: note: opi-hub stopped: <cause>` goes to stderr | 0 |
 | The connection is lost with no stop (it closed, or the hub answered nothing for 60 s), or subscribing again fails. The message names the cause | 3 |

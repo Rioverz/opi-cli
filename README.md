@@ -27,15 +27,17 @@ The [glossary](https://github.com/Rioverz/opi-hub/blob/main/docs/glossary.md) de
 
 ## Install
 
-Linux on x86_64 is the supported platform; aarch64 is planned. The release installer puts `opi`, `opi-hub`, its probe
-worker and `opi-mcp` in `~/.opi/bin`:
+OPI supports Linux on x86_64 (aarch64 is planned) and, from 0.11.0 on, Windows 11 on x86_64. On Linux, the release
+installer puts `opi`, `opi-hub`, its probe worker and `opi-mcp` in `~/.opi/bin`:
 
 ```console
 curl -fsSL https://rioverz.com/opi/install.sh | sh
 ```
 
-The [install page](https://github.com/Rioverz/opi/blob/main/install/README.md) has the install command with a fixed
-version for CI, how the download is checked, and how to update and uninstall. To build from source instead, see
+The [OPI README](https://github.com/Rioverz/opi#install) and its
+[install page](https://github.com/Rioverz/opi/blob/main/install/README.md) have the install lines, also for a fixed
+version, and from 0.11.0 on those for Windows 11. The install page also says how the download is checked and how to
+update and uninstall. To build from source instead, see
 [Build from source](#build-from-source-and-test). opi-cli looks for `opi-hub` next to itself, then on `PATH`.
 
 Check the install:
@@ -66,9 +68,10 @@ hold nothing about you or your version; GitHub sees your address. The requests u
 in the environment, not one set in `.curlrc` or `.wgetrc`. On Linux the install script's downloads use
 your curl or wget settings.
 
-A probe needs a udev rule before a normal user can open it. opi-hub ships `60-opi.rules` (in `packaging/linux`). It
-covers ST-LINK probes and the Raspberry Pi Debug Probe only; other probes need a rule of your own. When a probe cannot
-be opened, `opi doctor` prints the rule and the commands that install it.
+On Linux, a probe needs a udev rule before a normal user can open it. opi-hub ships `60-opi.rules` (in
+`packaging/linux`). It covers ST-LINK probes and the Raspberry Pi Debug Probe only; other probes need a rule of your
+own. When a probe cannot be opened, `opi doctor` prints the rule and the commands that install it. On Windows (from
+0.11.0 on), see [USB probe driver](https://github.com/Rioverz/opi/blob/main/install/README.md#usb-probe-driver).
 
 ## Quick start
 
@@ -181,7 +184,7 @@ OPI.
 - A target whose RTT up channel is in block mode stalls while nothing reads it. Keep a reader running.
 - The JSON `result` shows the members this build knows. A member that a newer hub adds appears once you use the
   matching opi-cli build.
-- Releases are Linux only. There is no Windows or macOS build in a release.
+- Releases are for Linux and, from 0.11.0 on, Windows 11, both on x86_64. There is no macOS build in a release.
 
 ## More
 
@@ -197,8 +200,7 @@ OPI.
 
 ## Build from source and test
 
-You need Rust 1.96.0 (pinned in `rust-toolchain.toml`) and Git. On Linux you also need `libudev-dev` and
-`pkg-config`, because the hub is built from the same pin.
+You need Rust 1.96.0 (pinned in `rust-toolchain.toml`), Git and a C compiler.
 
 ```console
 cargo build --release --locked
