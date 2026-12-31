@@ -219,15 +219,18 @@ impl Failure {
     }
 
     /// Discovered hub does not answer status
-    pub fn not_answering(discovery: &Path, record: &DiscoveryRecord) -> Self {
+    pub fn not_answering(discovery: &Path, record: &DiscoveryRecord, why: &str) -> Self {
         Self::own(
             Exit::Hub,
             OwnName::HubUnreachable,
             format!(
-                "opi-hub in {} (pid {}) does not answer at {}; `opi hub stop --force` ends it",
+                "opi-hub in {} (pid {}) does not answer at {}: {}; run the command again, and \
+                 if it keeps failing, `opi hub stop --force` ends it, with its sessions and any \
+                 running flash",
                 discovery.display(),
                 record.pid,
-                record.endpoint
+                record.endpoint,
+                why
             ),
         )
     }
