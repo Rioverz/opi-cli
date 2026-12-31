@@ -13,8 +13,8 @@ use common::install::{Hub, Install, ours, spawn_fresh};
 use common::{CLOSED_URL, Running, document, error_name, example, hub_log_dir, run, system_path};
 use opi_cli::life::{HUB_LOCK_FILE, HUB_OUTPUT_LOG, HUB_START_TIMEOUT, START_LOCK_FILE};
 use opi_protocol::{
-    CONNECT_BOUND, DISCOVERY_FILE, HUB_LOG_FILE, Lenient, Method, Notification, OperationPhase,
-    SessionOperationParams, TIMING_ENV, WorkerCommand,
+    ACCESS_KEY_FILE, CONNECT_BOUND, DISCOVERY_FILE, HUB_LOG_FILE, Lenient, Method, Notification,
+    OperationPhase, SessionOperationParams, TIMING_ENV, WorkerCommand,
 };
 use serde_json::Value;
 
@@ -1950,4 +1950,153 @@ fn doctor_against_a_recorded_hub_of_another_api_says_to_fix_the_error_below() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains(&record_form(&endpoint, pid)), "{stderr}");
     assert_eq!(install.hubs(), [pid]);
+}
+
+/// OS error of a loopback connect to a port that does not listen
+#[cfg(windows)]
+const REFUSED: i32 = 10061;
+#[cfg(not(windows))]
+const REFUSED: i32 = 111;
+
+/// `opi --json session list` against a data root whose record names url
+///
+/// The record has no live pid and the run folder a key, so the dial reaches url
+fn session_list_against(url: &str) -> (Output, String) {
+    let data = common::temp_dir();
+    let _key = run_folder_key(data.path());
+    common::publish::publish(data.path(), NO_PID, 1, url);
+    let output = common::opi(
+        &["--json", "session", "list"],
+        &[("OPI_HUB_DATA_DIR", data.path().to_str().unwrap())],
+    );
+    let discovery = data.path().join(DISCOVERY_FILE).display().to_string();
+    (output, discovery)
+}
+
+/// The not-answering text of a record with its reason
+fn not_answering_text(discovery: &str, url: &str, why: &str) -> String {
+    format!(
+        "opi-hub in {discovery} (pid {NO_PID}) does not answer at {url}: {why}; run the command \
+         again, and if it keeps failing, `opi hub stop --force` ends it, with its sessions and any \
+         running flash"
+    )
+}
+
+#[test]
+fn a_recorded_hub_that_is_gone_shows_the_os_error_of_the_refused_connect() {
+    let url = dead_wss_url();
+    let (output, discovery) = session_list_against(&url);
+    assert_eq!(code(&output), Some(3), "{output:?}");
+    let error = document(&output)["error"].clone();
+    assert_eq!(error["name"], "hub_unreachable", "{error}");
+    // The refusal the OS gave, as std prints it
+    let why = format!("transport: {}", std::io::Error::from_raw_os_error(REFUSED));
+    assert_eq!(
+        error["message"],
+        not_answering_text(&discovery, &url, &why),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_recorded_hub_that_takes_tcp_but_no_tls_shows_the_bound_that_ended() {
+    // Bound, never accepted, TCP connects without TLS handshake
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = wss_url(listener.local_addr().unwrap());
+    let started = Instant::now();
+    let (output, discovery) = session_list_against(&url);
+    let took = started.elapsed();
+    assert_eq!(code(&output), Some(3), "{output:?}");
+    let error = document(&output)["error"].clone();
+    assert_eq!(error["name"], "hub_unreachable", "{error}");
+    // The bound ended before TLS: the cause alone, no advice inside it
+    let why = format!(
+        "no secure connection: {}",
+        std::io::Error::from(std::io::ErrorKind::TimedOut)
+    );
+    assert_eq!(
+        error["message"],
+        not_answering_text(&discovery, &url, &why),
+        "{error}"
+    );
+    assert!(
+        took < CONNECT_BOUND + Duration::from_secs(5),
+        "took {took:?}"
+    );
+    drop(listener);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_recorded_hub_whose_status_call_fails_names_that_call_and_its_error() {
+    // Takes the dial and the negotiate, then answers hub.status with an error
+    let refusal = "status is not served by this stand-in";
+    let failed = serde_json::json!({"error": {"code": -32603, "message": refusal}});
+    let url = common::hub::fake_hub(common::hub::accepted(), vec![("hub.status", failed)]).await;
+    let data = common::temp_dir();
+    let _key = run_folder_key(data.path());
+    // The run folder's key names the stand-in, so the pinned dial reaches it
+    let key_file = common::hub_paths(data.path()).run_dir.join(ACCESS_KEY_FILE);
+    let stand_in_key = common::hub::key_file_of(&url).unwrap();
+    common::hub::swap_key_cert(&key_file, &common::hub::key_cert(&stand_in_key));
+    common::publish::publish(data.path(), NO_PID, 1, &url);
+    let output = common::hub::opi_off_runtime(
+        &["--json", "session", "list"],
+        &[("OPI_HUB_DATA_DIR", data.path().to_str().unwrap())],
+    )
+    .await;
+    assert_eq!(code(&output), Some(3), "{output:?}");
+    let error = document(&output)["error"].clone();
+    assert_eq!(error["name"], "hub_unreachable", "{error}");
+    let discovery = data.path().join(DISCOVERY_FILE).display().to_string();
+    let call = "hub.status failed: ";
+    let whole = not_answering_text(&discovery, &url, call);
+    let (head, tail) = whole.split_once(call).unwrap();
+    let message = error["message"].as_str().unwrap();
+    assert!(message.starts_with(&format!("{head}{call}")), "{message}");
+    assert!(message.contains(refusal), "{message}");
+    assert!(message.ends_with(tail), "{message}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_recorded_hub_that_fails_the_tls_handshake_shows_that_error() {
+    // Reads the TLS hello, then closes: the handshake fails, no bound ends
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = wss_url(listener.local_addr().unwrap());
+    let closer = tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut [0u8; 4096]).await;
+        }
+    });
+    let data = common::temp_dir();
+    let _key = run_folder_key(data.path());
+    common::publish::publish(data.path(), NO_PID, 1, &url);
+    // The library's own error for this listener, as answering gets it
+    let run_dir = common::hub_paths(data.path()).run_dir;
+    let source =
+        match opi_client::connect_pinned(&url, &run_dir, opi_client::Options::default()).await {
+            Err(opi_client::ClientError::Access(opi_client::AccessError::NoSecureConnection {
+                source,
+                ..
+            })) => source,
+            other => panic!("{:?}", other.err()),
+        };
+    // A source whose text is more than its kind, so the cause is told apart
+    assert_ne!(source.to_string(), source.kind().to_string());
+    let output = common::hub::opi_off_runtime(
+        &["--json", "session", "list"],
+        &[("OPI_HUB_DATA_DIR", data.path().to_str().unwrap())],
+    )
+    .await;
+    closer.abort();
+    assert_eq!(code(&output), Some(3), "{output:?}");
+    let error = document(&output)["error"].clone();
+    assert_eq!(error["name"], "hub_unreachable", "{error}");
+    let discovery = data.path().join(DISCOVERY_FILE).display().to_string();
+    let why = format!("no secure connection: {source}");
+    assert_eq!(
+        error["message"],
+        not_answering_text(&discovery, &url, &why),
+        "{error}"
+    );
 }

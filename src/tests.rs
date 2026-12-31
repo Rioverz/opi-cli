@@ -866,7 +866,11 @@ fn every_failure_to_get_a_hub_exits_3_and_a_start_failure_names_the_log() {
     let io = std::io::Error::other("denied");
     for failure in [
         Failure::hub_not_running(),
-        Failure::not_answering(Path::new("C:/hub-data/endpoint.json"), &record(7, 0)),
+        Failure::not_answering(
+            Path::new("C:/hub-data/endpoint.json"),
+            &record(7, 0),
+            "opi-hub did not answer in time",
+        ),
         Failure::hub_program_not_found(),
         Failure::cannot_start(Path::new("C:/bin/opi-hub.exe"), &io),
         Failure::still_starting(log_dir),

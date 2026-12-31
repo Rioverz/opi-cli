@@ -50,6 +50,7 @@ Entries are written as fragments in `changelog/` and merged here at each release
 - `opi rtt --from oldest` no longer says that the target's RTT was attached again before it prints text that opi-hub had kept. The note now says `RTT reading started again` and comes only where opi-hub started to read again.
 - When stdout cannot be written, for example because the disk behind a redirect is full, `opi rtt` and `opi semihosting` now end with an error and exit 2. They used to end as if the reader had left, `opi rtt` with exit 0, and `opi semihosting` with exit 9 when the firmware had not exited yet. A run that failed for another reason keeps its own exit code and prints the error too.
 - `opi session capabilities` says `not reported` when opi-hub could not read the hardware breakpoint count of the chip.
+- When a running hub does not answer, `opi` commands that do not start a hub now show why and say to run the command again before `opi hub stop --force`.
 
 ## [0.10.0] - 2026-12-24
 

@@ -274,21 +274,24 @@ pub async fn connect(
     }
     let (paths, fallback) = run_folders(environment)?;
     let record = read_record(&paths);
-    if let Some(record) = &record
-        && let Some(client) = answering_record(record, &paths, options).await?
-    {
-        return Ok(found(client, record.clone(), paths, false));
-    }
+    // Why the recorded hub did not answer, for the failure text
+    let why = match &record {
+        Some(record) => match answering_record(record, &paths, options).await? {
+            Ok(client) => return Ok(found(client, record.clone(), paths, false)),
+            Err(why) => why,
+        },
+        None => String::new(),
+    };
     // A hub of the other folder answers: use it, never start a second
     if let Some(other) = fallback
         && let Some(other_record) = read_record(&other)
-        && let Some(client) = answering_record(&other_record, &other, options).await?
+        && let Ok(client) = answering_record(&other_record, &other, options).await?
     {
         return Ok(found(client, other_record, other, false));
     }
     match start {
         Start::Never => Err(match record {
-            Some(record) => Failure::not_answering(&paths.discovery_path(), &record),
+            Some(record) => Failure::not_answering(&paths.discovery_path(), &record, &why),
             None => Failure::hub_not_running(),
         }),
         Start::IfNone(flags) => {
@@ -303,14 +306,14 @@ pub fn read_record(paths: &HubPaths) -> Option<DiscoveryRecord> {
     serde_json::from_slice(&text).ok()
 }
 
-/// Answering hub of a discovery record, failure names its endpoint
+/// Answering hub of a discovery record, else why it is silent
 ///
-/// Failed check also names the record, a gone hub can leave one
+/// Failed check names the endpoint and the record, a gone hub can leave one
 async fn answering_record(
     record: &DiscoveryRecord,
     paths: &HubPaths,
     options: &Options,
-) -> Result<Option<Client>, Failure> {
+) -> Result<Result<Client, String>, Failure> {
     answering(&discovered_dial(record, paths), options)
         .await
         .map_err(|error| record_failure(record, paths, &error))
@@ -333,18 +336,25 @@ fn record_failure(record: &DiscoveryRecord, paths: &HubPaths, error: &ClientErro
     failure
 }
 
-/// Client if a hub answers, an error if the listener fails the check
-async fn answering(dial: &Dial, options: &Options) -> Result<Option<Client>, ClientError> {
+/// Client if a hub answers, else why it is silent
+///
+/// An error if the listener fails the hub check
+async fn answering(dial: &Dial, options: &Options) -> Result<Result<Client, String>, ClientError> {
     let client = match dial.open(options.clone()).await {
         Ok(client) => client,
         Err(error) if fails_the_hub_check(&error) => return Err(error),
-        Err(_) => return Ok(None),
+        // Its own text gives advice for another case, so only its cause
+        Err(ClientError::Access(AccessError::NoSecureConnection { source, .. })) => {
+            return Ok(Err(format!("no secure connection: {source}")));
+        }
+        Err(error) => return Ok(Err(error.to_string())),
     };
-    if client.call::<HubStatus>(()).await.is_ok() {
-        Ok(Some(client))
-    } else {
-        client.close().await;
-        Ok(None)
+    match client.call::<HubStatus>(()).await {
+        Ok(_) => Ok(Ok(client)),
+        Err(error) => {
+            client.close().await;
+            Ok(Err(format!("hub.status failed: {error}")))
+        }
     }
 }
 
@@ -360,7 +370,7 @@ async fn discovered(
     if unanswered == Some(&record) {
         return Ok(None);
     }
-    let answered = answering_record(&record, paths, options).await?;
+    let answered = answering_record(&record, paths, options).await?.ok();
     Ok(answered.map(|client| (client, record)))
 }
 
@@ -691,13 +701,13 @@ pub async fn force_stop(
     // Failed key check: not this hub, nothing asked or ended
     // Another Hub API: ended after y/N like a silent hub
     let incompatible = match answering(&discovered_dial(&record, &paths), options).await {
-        Ok(Some(client)) => {
+        Ok(Ok(client)) => {
             let operator_token = operator_token(&paths);
             let mut connected = found(client, record, paths, false);
             connected.operator_token = operator_token;
             return Ok(Forced::Answering(Box::new(connected)));
         }
-        Ok(None) => false,
+        Ok(Err(_)) => false,
         Err(ClientError::Incompatible { .. }) => true,
         Err(error) => return Err(record_failure(&record, &paths, &error)),
     };
