@@ -40,6 +40,7 @@ Entries are written as fragments in `changelog/` and merged here at each release
 
 ### Fixed
 
+- A connect to opi-hub is tried again, up to twice, when the system picks a local port that is still in use.
 - `opi doctor` now sends you to the hub's output log only for `hub_exited` and `hub_still_starting`, and asks you to check a hub URL only for `hub_unreachable`. For any other failed connect it points to the error below it.
 - An error message from opi-hub that spans lines no longer shows ".;" where a sentence ends: the next line follows after a space.
 - `opi flash program --json` gives the lowest address of the image in `affected_address`, not the `--base-address` of the command. An ELF or HEX image does not use `--base-address`; a finished flash now warns when it is given.
